@@ -27436,6 +27436,192 @@
    }
   },
   {
+   "id": "top-n-month-without-its-year-keeps-mains-trim",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "trim in September",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. Item 3 reads the waste breakdown's card for a month said with its year that holds the selected day ('trim September 2026', main's card); said without its year, the month keeps main's answer, the side trim's square feet. add7385 answered the card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_sqft&window=2026-09",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "trim_sqft",
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       }
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Side trim this month: \\*\\*5,677,925\\.3 sq ft\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-month-without-its-year-keeps-mains-price",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "trim cost in September",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. A price asked of the month without its year: main's answer, the dollars asked, never the card's 3.49% (exact over summary). add7385 answered the card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_usd&window=2026-09",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "trim_usd",
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       }
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Side trim, priced this month: \\*\\*\\$312,286\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-month-without-its-year-keeps-mains-bond-or-warp",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "is it bond or warp in September",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. Two reject families compared in the month without its year: main's answer, Bond against Warp, never the card's side trim. add7385 answered the card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=reject_sqft&window=2026-09&by=reject_family&vs=BOND,WARP",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "reject_sqft",
+       "group_by": [
+        "reject_family"
+       ],
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       }
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Bond had more dry-end rejects than Warp this month: \\*\\*643,867\\.3 sq ft\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-month-with-its-year-keeps-the-quantity-asked",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "how much trim September 2026",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. A quantity asked ('how much') of the month with its year: the square feet asked, as at 23e777d, never the card's 3.49% (main answered the card; exact over summary). add7385 answered the card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_sqft&window=2026-09",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "trim_sqft",
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       }
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Side trim this month: \\*\\*5,677,925\\.3 sq ft\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-month-with-its-year-keeps-the-price-asked",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "trim cost September 2026",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. A price asked of the month with its year, on shift 2 (a number with no shift named answers all shifts): the dollars asked, as at 23e777d (main answered the card). add7385 answered the card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_usd&window=2026-09",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "trim_usd",
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       }
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Side trim, priced this month: \\*\\*\\$312,286\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-ptd-levers-stay-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "where is the money this period to date",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. Item 4 lets the day's and the shift's dollars answer the period to date, which their cards state through the selected day; the money levers read the whole 4-4-5 period past the selected day ($57,658 through Fri 25 Sep), never the period to date the day's card states ($30,715 through Mon 14 Sep). Refused, as at 23e777d; add7385 answered it.",
+   "expect": {
+    "raises": "^'period to date' is a window the semantic model holds that the offline router does not read yet \\(issue #172\\): the windows it reads are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\."
+   }
+  },
+  {
+   "id": "top-n-ptd-trim-cost-stays-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "what is trim costing us period to date",
+   "note": "Issue #185, the reviewer subagent's check of add7385 (round 3 of PR #186): a guard, which passes at 23e777d and failed at add7385. Item 4 lets the day's and the shift's dollars answer the period to date, which their cards state through the selected day; the levers' trim answers the selected day ($12,725), with the period to date only as the basis of its yearly rate. Refused, as at 23e777d; add7385 answered it.",
+   "expect": {
+    "raises": "^'period to date' is a window the semantic model holds that the offline router does not read yet \\(issue #172\\): the windows it reads are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\."
+   }
+  },
+  {
    "id": "top-n-q-dash-3-refused",
    "type": "refusal",
    "mode": "offline",

@@ -665,6 +665,7 @@ def _read(reading, text, context, store, mdl):
         raise Refused(str(exc)) from None
     if dated != lower:
         lower = text = dated   # the helpers below read the question again: they read it without the year
+        reading.cues.add('month with its year')   # covers: the waste breakdown's month, as main read it (round 3 of PR #186, item 3)
     numbered = agent.numbered_period(lower, context.production_day)
     if numbered is not None and not getattr(numbered, 'previous_beside', False):   # "compare P2 to P1": parse_request decides
         reading.cues.add('unread window')   # "top operator reasons P1": never the selected period (item 3; parse_request refuses first)
@@ -2396,9 +2397,10 @@ NEVER_PREEMPT = ('period_quantity', 'period_stops', 'period_trend', 'period_spee
 # The hand routes that read a window the semantic model does not read in their own words, so a refusal of those words never stands over
 # them: #113's quantity routes (every word consumed: "how many stops this week and last week") and the trend ("over the last eight weeks")
 WINDOW_READERS = (*ALLOW_LISTED, 'period_trend')
-# The hand routes whose cards state the 4-4-5 period to date beside their own window (shapes.ptd_clause, year_clause): the shift's and
-# the day's dollars, and the money levers of a window
-TO_DATE_READERS = ('dollars', 'period_money')
+# The hand routes whose cards state the 4-4-5 period to date through the selected day beside their own figure (shapes.ptd_clause):
+# the shift's and the day's dollars. The money levers of a window are not one: "where is the money this period to date" read the whole
+# period past the selected day, and "what is trim costing us period to date" the day (the reviewer's check of round 3)
+TO_DATE_READERS = ('dollars',)
 # The cues a hand route that answers something else drops: a ranking, a share, a ratio the model does not define, a statistic, one
 # record asked ("the biggest stop"), "who".
 STRONG = ('rank', 'share', 'per', 'statistic', 'who', 'single')
@@ -2505,11 +2507,16 @@ def covers(request, reading, context=None, store=None):
         hand = _hand_window(request, context)
         if hand is not None and hand != (q.window['period'], q.window['anchor']) and intent not in ('period_quantity', 'period_stops', 'period_trend'):
             return False
-        if intent == 'period_waste' and hand is not None and hand[0] == 'month' and hand[1][:7] != context.production_day[:7]:
+        if intent == 'period_waste' and hand is not None and hand[0] == 'month' and hand[1] != context.production_day \
+                and not ('month with its year' in reading.cues and hand[1][:7] == context.production_day[:7] and not _asked(reading)
+                         and semantic.model().measures[q.measure]['agg'] != 'priced'):
             return False   # a month named ("trim in August"): the semantic model's answer, as before the waste breakdown read the month
                            # (PR #186, round 2); the breakdown answers a month named only when the reading is not complete, or when it
-                           # is the month that holds the selected day ("trim September 2026" from 14 September: the card main gave,
-                           # with its band, the month before and its dollars, as "trim this month" has; round 3, item 3)
+                           # is said with its year and holds the selected day ("trim September 2026" from 14 September: the card main
+                           # gave, as for "trim this month"; round 3, item 3), unless it asks a quantity or a price ("how much trim
+                           # September 2026", "trim cost September 2026": the measure asked, as at 23e777d). "Trim in September", "trim
+                           # cost in September" and "is it bond or warp in September" keep main's answers, the measure asked (the
+                           # reviewer's check of round 3)
         if q.window['period'] == semantic.YTD and (hand is None or hand[0] != semantic.YTD):
             return False   # no hand route reads the year to date (issue #185): never the selected day's answer for it
         if intent in ('period_quantity', 'period_stops') and hand is not None and hand[0] == q.window['period'] == 'month' \

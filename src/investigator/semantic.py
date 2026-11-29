@@ -349,8 +349,9 @@ class Model:
                 raise ValueError(f'semantic model: dimension {name} names a ranking word that is not text')
             # the measures read beside each row of that ranking (the owner's reason_ranking: each stop reason's stops and minutes per
             # stop beside its minutes; round 3 of PR #186, item 1): measures of the ranked measure's own records that the dimension slices
-            if not isinstance(rank_by.get('share', False), bool):
-                raise ValueError(f'semantic model: dimension {name} says share beside its default ranking as something other than true or false')
+            if not isinstance(rank_by.get('share', False), bool) or rank_by.get('share') and self.measures[rank_by['measure']]['agg'] not in ADDITIVE:
+                raise ValueError(f'semantic model: dimension {name} says share beside its default ranking as something other than true or false, '
+                                 'or of a measure that is not a count or a sum (a share is read only for those)')
             for beside in rank_by.get('beside', []):
                 if beside not in self.measures or beside == rank_by['measure'] or self.measures[beside]['agg'] == 'priced' \
                         or self.measures[beside].get('filter') \
