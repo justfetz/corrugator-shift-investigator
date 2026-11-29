@@ -96,6 +96,15 @@ def landing(store, environ=None):
     return match.group(1), int(match.group(2))
 
 
+class Clarify(ValueError):
+    """A question the read-back planner found ambiguous (issue #172): the clarifying question, and its candidate readings, each a
+    semantic query's address with its words. No number is computed until one is chosen."""
+
+    def __init__(self, question, readings):
+        super().__init__(question)
+        self.readings = readings
+
+
 class DemoLimit(Exception):
     """A visitor or service-wide limit was reached; answered as 429 with a code and Retry-After."""
     def __init__(self, message, code, retry_after):
@@ -216,6 +225,29 @@ class Workbench:
         self.docs = load_docs()
         # The question log (issue #125): on in the hosted demo, QUESTION_LOG=1 or 0 to choose; an invalid value fails at boot.
         self.qlog = QuestionLog.from_env(public, dataset=self.store.content_hash[:12])
+        # The read-back planner (issue #172): None unless READBACK_PLANNER=1 and the server key enables a live mode.
+        self.readback = self.make_readback()
+
+    def make_readback(self):
+        """The read-back planner over this store, or None. Only the SERVER key (ANTHROPIC_API_KEY, which Cloud Run mounts from Secret
+        Manager), only where `live_modes` allows it (public mode also needs PUBLIC_DEMO_LIVE_MODEL=1), and only with READBACK_PLANNER=1:
+        off by default, so nothing changes until the owner turns it on. A visitor's key never reaches it: /q carries none."""
+        switch = os.environ.get('READBACK_PLANNER', '0')
+        if switch not in ('0', '1'):
+            raise ValueError('READBACK_PLANNER is 0 or 1')
+        if switch != '1' or 'anthropic' not in self.live_modes:
+            return None
+        from .openai_provider import Budget, ProviderError
+        from .readback import ReadBack, anthropic_client
+        call = anthropic_client(os.environ['ANTHROPIC_API_KEY'], Budget(Path(self.guards.ledger)), self.anthropic_model)
+
+        def client(system, user):
+            try:
+                self.daily_round()   # each reading is a model round against the day's cap, counted before the call
+            except DemoLimit as exc:
+                raise ProviderError(str(exc)) from None
+            return call(system, user)
+        return ReadBack(self.store, client=client, model_name=self.anthropic_model)
 
     @staticmethod
     def _workbench_token(public):
@@ -346,13 +378,31 @@ class Workbench:
         context.scope = scope
         context.rates = parse_rates(fields.get('rates'))
         # The refusals of the offline router, verbatim; the scope is the question's own when it names one (issue #105)
-        request, context = route(question, context, self.store.production_days, self.store)
+        try:
+            request, context = route(question, context, self.store.production_days, self.store)
+        except ValueError:
+            if self.readback is None:
+                raise
+            # the read-back planner (issue #172): reached only on a refusal, with no lock held while the model reads
+            return self._read_back(question, context, corrupt, seen)
         seen['moved'] = bool(getattr(context, 'read', None))
         # Follow-ups share the production day: a prior view of another day (the conversation before the question
         # moved to last week, or a view that did) is not this question's context, as a changed control starts afresh.
         # A malformed prior is kept, so the canonical address refuses it with the grammar's reason.
         after = [prior for prior in after if (URL_PATH.match(urlsplit(prior).path) or {'date': context.production_day})['date'] == context.production_day]
         return canonical_url(request, context, corrupt == '1', self.store.machine_id, after)
+
+    def _read_back(self, question, context, corrupt, seen):
+        """The planner's reading of a refused question: its address (a semantic query, answered offline there), or a refusal that
+        names the reason, or a clarifying question whose candidate readings are addresses (`Clarify.readings`), with no number."""
+        reading = self.readback.read(question, context)
+        seen['planner'] = {'kind': reading['kind'], 'calls': reading.get('calls', 0), 'cached': reading.get('cached', False)}
+        if reading['kind'] in ('query', 'example', 'offline'):
+            seen['moved'] = True
+            return canonical_url(reading['request'], reading['context'], corrupt == '1', self.store.machine_id)
+        if reading['kind'] == 'clarify':
+            raise Clarify(reading['question'], reading['readings'])
+        raise ValueError(reading['reason'])
 
     def canonical_redirect(self, url):
         """The canonical address a hand-typed alias of `url` redirects to (issue #70), or None: `url` is
@@ -875,7 +925,8 @@ def make_server(port=8765, public=None, host=None, guards=None, store=None):
                     target = app.question_url(url.query, seen)
                 except (ValueError, UnicodeError, TypeError, KeyError) as exc:
                     self._log_later(app.qlog.question, line, session, seen, refusal=str(exc), ms=round((time.perf_counter()-started)*1000, 1))
-                    return self._send(400, {'error': str(exc)})
+                    # a clarifying question carries its candidate readings, each an address (issue #172); the page's buttons are PR 2
+                    return self._send(400, {'error': str(exc), **({'readings': exc.readings} if isinstance(exc, Clarify) else {})})
                 self._log_later(app.qlog.question, line, session, seen, url=target, ms=round((time.perf_counter()-started)*1000, 1))
                 return self._send(302, {'url': target}, extra={'Location': target, 'Cache-Control': 'no-store'})
             if url.path.startswith('/corr/'):

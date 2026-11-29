@@ -111,8 +111,12 @@
   "rules": [
    {"id": "no_window", "rule": "A question that names no window reads the year to date; the period to date, last week and the previous period come alongside as alternates.",
     "applies": {"window": "ytd", "alternates": ["ptd", "last_week", "previous_period"]},
-    "scope": "The verified examples and the planner (issue #172). The app's own no-window behaviour is unchanged: which wins on a page that names a day, the page's window or the year to date, is the owner's open call in issue #187.",
+    "scope": "The verified examples (issue #187). The app's own default for a question with no window is the owner's 28 Nov ruling, no_window_planner, which the read-back planner applies (issue #172); the offline path's waits on his call there.",
     "ruled_by": "owner", "ruled_on": "2026-11-17", "source": "issue #187, the SLT question set"},
+   {"id": "no_window_planner", "rule": "A question that names no window reads as the previous Monday-to-Friday week, all shifts, with each shift broken out beside the total. A window the question names, or a page on Week, Month or the 4-4-5 period, wins; a shift the question names wins. The Read as line states the default.",
+    "applies": {"window": "last_week"},
+    "scope": "The read-back planner (issue #172, PR 1 of 2): the questions the offline path refuses. Applied to the offline path it would change 72 golden first lines on the golden page, so that is the owner's call (issue #172, comment 7260143142).",
+    "ruled_by": "owner", "ruled_on": "2026-11-28", "source": "issue #172, comment 7241333050"},
    {"id": "top_n", "rule": "A ranking that says no number lists the top 5.",
     "applies": {"limit": 5}, "ruled_by": "owner", "ruled_on": "2026-11-15", "source": "issue #172"},
    {"id": "reason_ranking", "rule": "Stop reasons ranked with no measure named rank by downtime minutes, each with its share of the total, its stops and its minutes per stop beside.",

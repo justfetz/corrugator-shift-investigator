@@ -58,9 +58,10 @@ SEMANTIC_FILTERS = tuple(d for d in semantic.model().dimensions if semantic.mode
 # opens with both, the review of PR #155: "32-C and 26-C", "shift 1 versus shift 2").
 SEMANTIC_ORDERS = {'most': 'value', 'least': 'value_asc'}
 QUERY_FIELDS = ('measure', 'by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'shifts', 'rank', 'lens', 'want',
-                'rates', 'corrupt', 'after', 'format', 'm', 'top', 'share', 'vs', *(f for f in SEMANTIC_FILTERS if f != 'kind'), 'waste')
+                'rates', 'corrupt', 'after', 'format', 'm', 'top', 'share', 'vs', *(f for f in SEMANTIC_FILTERS if f != 'kind'), 'waste',
+                'each', 'default')
 PARAM_ORDER = ('measure', 'm', 'window', 'by', 'rank', 'top', 'share', 'vs', 'kind', 'unit', 'metric', *(f for f in SEMANTIC_FILTERS if f != 'kind'),
-               'waste', 'weeks', 'compare', 'against', 'shifts', 'lens', 'want', 'rates', 'corrupt', 'after')
+               'waste', 'weeks', 'compare', 'against', 'shifts', 'each', 'default', 'lens', 'want', 'rates', 'corrupt', 'after')
 AGAINST = ('baseline', 'previous', 'shift')   # measure=speedvar: what the speed gap is measured from; baseline is the default
 AGAINST_ALIASES = {'target': 'baseline'}   # before the owner's speed baseline (issue #101) the default was each grade's target
 LENSES = ('supervisor', 'ownership')   # get_opportunities' owner lenses (issue #101); `all` is the default and is omitted
@@ -154,6 +155,10 @@ def canonical_url(request, context, corrupt=False, machine_id='CORR-1', after=()
             params.extend((dim, _semantic_text(value)) for dim, value in first['filters'].items())
             if first.get('compare') == 'previous':
                 params.append(('compare', 'prev'))
+            if first.get('each_shift'):
+                params.append(('each', 'shift'))   # each shift beside the total (issue #172): the query's own field
+            if lead.get('window_default'):
+                params.append(('default', 'window'))   # the window is the owner's no-window default, which the Read as line states
         elif tools in PERIOD_SHAPES:
             measure = 'summary' if request.get('intent') == 'period_summary' else PERIOD_SHAPES[tools]
             if measure in ('overview', 'summary'):
@@ -312,7 +317,8 @@ def resolve_url(url, store, max_turns=4, depth=0):
                 raise ValueError(f'{exc} ({typed} becomes measure={measure})') from None
             raise
         request['asked'] = _wants(fields.get('want'))
-    for key in ('by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'rank', 'lens', 'm', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'waste'):
+    for key in ('by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'rank', 'lens', 'm', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'waste',
+                'each', 'default'):
         if key in fields and key not in _used(measure, fields):
             hint = ''
             if key == 'compare':
@@ -367,7 +373,7 @@ def _used(measure, fields):
     if measure == 'quantity':
         return {'window', 'metric', 'reason', 'place', 'grade', 'waste'}
     if measure == 'semantic':
-        return {'m', 'by', 'window', 'compare', 'rank', 'top', 'share', 'vs', *SEMANTIC_FILTERS}
+        return {'m', 'by', 'window', 'compare', 'rank', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'each', 'default'}
     if measure in STORE_MEASURES:
         return {'window'}
     return set()
@@ -641,8 +647,15 @@ def _semantic(fields, context, window, shifts, store):
             rank_by = None
         if rank_by:
             measure, lead['default'] = rank_by['measure'], True
+    if fields.get('each', 'shift') != 'shift':
+        raise ValueError('each=shift puts each shift beside the total of all shifts; no other breakout applies')
+    if fields.get('default', 'window') != 'window':
+        raise ValueError('default=window says the window is the plant\'s default for a question that names none; nothing else is marked')
+    if 'default' in fields:
+        lead['window_default'] = True   # issue #172: the owner's no-window default, stated by the Read as line
     query = semantic.SemanticQuery(measure=measure, group_by=group_by, filters=filters, window=window,
-                                   compare='previous' if compare else None, order=order, limit=limit, shift=shift, share=share)
+                                   compare='previous' if compare else None, order=order, limit=limit, shift=shift, share=share,
+                                   each_shift='each' in fields)
     query = semantic.validate(query, store)
     if lead.get('shares') and semantic.model().measures[query.measure]['agg'] not in semantic.ADDITIVE:
         raise ValueError('share=each reads each row of a single by= dimension as its share of the total, for a count or a sum')

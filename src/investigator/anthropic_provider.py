@@ -345,6 +345,7 @@ class AnthropicPlanner:
 ANALYST_MAX_CALLS = 2
 ANALYST_SECONDS = 10
 PLAN_MAX_TOKENS = 1024
+READ_MAX_TOKENS = 1024     # the read-back planner's reply: one semantic query, a clarifying question or a refusal (issue #172)
 ANALYST_NARRATIVE_MAX_TOKENS = 2048
 # Thinking off keeps the first token fast; both calls are short, structured writing. Haiku 5.5
 # accepts "disabled" at effort high or below; Sonnet 5.5 rejects it and takes "between_tools".
@@ -509,6 +510,15 @@ class AnthropicAnalyst:
             opening['selected_window'] = {'period': context['period'], 'anchor': context['production_day']}
         text, _ = self._stream(self._payload(system, opening, PLAN_MAX_TOKENS))
         return parse_plan(text)
+
+    def read_question(self, system, user):
+        """The read-back planner's one call (issue #172): the question, the page and the semantic model in, one JSON object of text
+        out, for the planner to check. Temperature 0 with thinking off, READ_MAX_TOKENS, and the round's call, time, byte and budget
+        limits of `_stream`; no tools, and nothing it returns runs before the planner has validated it."""
+        payload = {'model': self.model, 'max_tokens': READ_MAX_TOKENS, 'stream': True, 'system': system, 'temperature': 0,
+                   'thinking': {'type': 'disabled'}, 'messages': [{'role': 'user', 'content': json.dumps(user)}]}
+        text, _ = self._stream(payload)
+        return text
 
     def narrate(self, question, evidence, emit=None):
         from .narrative import NarrativeStream, evidence_packet, stream_aliases

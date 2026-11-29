@@ -1,0 +1,376 @@
+"""The read-back planner (issue #172, PR 1 of 2): a model reads a question the offline path cannot answer into one semantic
+query, a clarifying question with two or three candidate readings, or a refusal naming what the model lacks. It never writes
+SQL or a figure. Code checks what it returns (`semantic.validate`, the shift and window rules below), the compiler and the
+store compute every number, and the answer's address is the query, so a reload, a shared link or the back button replays it
+offline with no model call.
+
+The planner is reached only when the offline path refuses a question (`agent.route` raises): the offline router and the
+semantic parser stay the fast path, and their answers never change. Then, in order:
+
+1. A question equal to a confirmed verified example (`examples.json`, `reviewed_by: owner`) answers from that example's own
+   plan, with no call.
+2. A reading already made for the same question, page and model is answered from the cache: (normalized question, page
+   context, model, examples hash).
+3. With no model (no server key, the switch off, or the provider down) the offline refusal stands, with the parser's reason.
+4. Otherwise the model gets the semantic model (measures, dimensions, synonyms, the values the records hold, and the defaults
+   block with each rule's ruling), the nearest verified examples and the page, and replies with one JSON object. A reply the
+   code refuses gets one retry carrying the reason; a second refusal is the visitor's refusal, with that reason.
+
+Bounds: at most `MAX_CALLS` model calls per question, `MAX_REPLY_BYTES` per reply and `MAX_PROMPT_BYTES` per prompt; the
+provider adapter adds its own time, byte and budget limits and calls at temperature 0. The server key only: the client is
+built by the server from its environment, and public mode never takes a visitor key.
+
+The owner's no-window default (2026-11-28, issue #172 comment 7241333050, the model's `no_window_planner` rule): a question
+that names no window reads as the previous Monday-to-Friday week, all shifts, with each shift broken out beside the total. A
+window the question names, or a page on Week, Month or the 4-4-5 period, wins; a shift the question names wins ("this shift"
+and "my shift" take the page's). The Read as line states the default (`default=window` in the address). The offline path does
+not apply it yet: on the golden page it would change 72 golden first lines, which is the owner's call (comment 7260143142).
+"""
+from collections import OrderedDict
+from copy import deepcopy
+from datetime import date
+import hashlib
+import json
+import re
+import threading
+
+from . import agent, semantic
+
+MAX_CALLS = 2                 # one reading and one retry with the validator's reason
+MAX_REPLY_BYTES = 6000        # a reply is one small JSON object: a query, a clarifying question with its readings, or a refusal
+MAX_PROMPT_BYTES = 60000      # the semantic model, the nearest examples and the page, under the adapter's request limit
+MAX_TEXT = 300                # the characters of a refusal or a clarifying question shown to a visitor
+EXAMPLES_SHOWN = 3            # the nearest verified examples the model reads
+VALUES_SHOWN = 40             # the values of a categorical dimension the model reads, as the records hold them
+CACHE_KEPT = 256
+QUERY_FIELDS = ('measure', 'group_by', 'filters', 'window', 'shift', 'compare', 'order', 'limit', 'share')
+REPLY_KINDS = ('query', 'clarify', 'refuse')
+# SQL in a reply: a statement keyword and its object, or a statement separator. The model writes plans, never SQL.
+SQL = re.compile(r'\b(?:select|insert|update|delete|drop|create|alter|attach|copy|pragma|with)\b[^"]*\b(?:from|into|table|database|as)\b|;',
+                 re.I)
+DIGIT = re.compile(r'\d')     # a refusal or a clarifying question carries no figure: the code computes every one
+DEFAULT_RULE = 'no_window_planner'
+
+INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
+{"query": QUERY}: the question read as one semantic query;
+{"clarify": {"question": TEXT, "readings": [QUERY, QUERY]}}: only when the question is truly ambiguous (two or three readings, each a QUERY);
+{"refuse": TEXT}: the question asks for something the model does not hold; say what.
+QUERY is an object with these fields: measure (a measure's name), group_by (a list of at most two dimension names, [] for none), filters ({dimension name: one value the records hold}), window (null when the question names no window, else a relative window's name, or {"period": "day"|"week"|"month"|"fiscal", "anchor": "YYYY-MM-DD"}), shift (null unless the question names a shift: 1, 2 or 3), order ("value" for largest first, "value_asc" for smallest first, "dimension" for the dimension's own order), limit (the rows listed, 1 to 200; 5 when a ranking names no number), compare (null, or "previous" for the window before beside it), share (null, or one value of the one group_by dimension).
+Follow the defaults block: each rule there is the plant's ruling. A question that names no window gets window null; the code applies the owner's default. A question that names no shift reads all shifts: shift null.
+Never write SQL. Never write a figure: TEXT holds no digits, and the code computes every number from the query.'''
+
+
+class Unread(ValueError):
+    """A reply the code refuses: its reason goes back to the model on the retry, and to the visitor after it."""
+
+
+def normalize(question):
+    """The question's words, lower case, without punctuation: the cache key and the example match."""
+    return ' '.join(re.findall(r"[a-z0-9%$]+(?:['’][a-z]+)?", str(question).lower()))
+
+
+def _words(text):
+    return set(normalize(text).split()) - agent.FUNCTION_WORDS
+
+
+def page_of(context):
+    return (context.production_day, context.shift, getattr(context, 'scope', 'shift'), getattr(context, 'period', 'day'))
+
+
+def confirmed(examples):
+    """[(normalized words, example, the relative window they ask in)] for every wording the owner confirmed: an example's own
+    words when the example is `reviewed_by: owner`, and each rewording reviewed by the owner."""
+    out = []
+    for example in examples:
+        if example.get('refusal') or 'measure' not in (example.get('plan') or {}):
+            continue
+        if example.get('reviewed_by') == 'owner':
+            out.append((normalize(example['question']), example, example['plan'].get('window')))
+        for wording in example.get('rewordings', []):
+            if wording.get('reviewed_by') == 'owner':
+                out.append((normalize(wording['text']), example, wording.get('window') or example['plan'].get('window')))
+    return out
+
+
+def examples_hash(examples):
+    """A digest of what the planner reads from the examples: each one's words, plan and reviews. A confirmed reading changes it,
+    so a cached reading never outlives the examples it was made beside."""
+    body = [(e.get('id'), e.get('question'), e.get('plan'), e.get('reviewed_by'),
+             [(w.get('text'), w.get('window'), w.get('reviewed_by')) for w in e.get('rewordings', [])]) for e in examples]
+    return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def nearest(question, examples, k=EXAMPLES_SHOWN):
+    """The `k` verified examples whose wordings share the most words with the question (Jaccard over content words)."""
+    asked = _words(question)
+    scored = []
+    for example in examples:
+        if example.get('refusal') or 'measure' not in (example.get('plan') or {}):
+            continue
+        texts = [example['question'], *(w['text'] for w in example.get('rewordings', []))]
+        best = max(len(asked & _words(t)) / (len(asked | _words(t)) or 1) for t in texts)
+        scored.append((-best, example['id'], example))
+    return [e for _, _, e in sorted(scored, key=lambda s: s[:2])[:k]]
+
+
+def model_brief(mdl, store):
+    """What the model reads of the semantic model: each measure and dimension with its synonyms, the values the records hold
+    for each categorical dimension, the relative windows, and the defaults block's rules with who ruled each and when."""
+    measures = [{'name': n, 'label': m['label'], 'unit': m['unit'], 'agg': m['agg'], 'description': m['description'][:160],
+                 'synonyms': list(m.get('synonyms', []))[:8]} for n, m in mdl.measures.items()]
+    dimensions = []
+    for name, d in mdl.dimensions.items():
+        entry = {'name': name, 'label': d['label'], 'type': d['type'], 'synonyms': list(d.get('synonyms', []))[:8]}
+        values = semantic.store_values(name, store, mdl) if d['type'] != 'time' else None
+        if values:
+            entry['values'] = [semantic._plain(v) for v in values[:VALUES_SHOWN]]
+        dimensions.append(entry)
+    windows = [{'name': w['name'], 'label': w['label']} for w in mdl.spec['defaults']['relative_windows']]
+    rules = [{'id': r['id'], 'rule': r['rule'], 'ruled_by': r['ruled_by'], 'ruled_on': r['ruled_on']} for r in mdl.spec['defaults']['rules']]
+    return {'measures': measures, 'dimensions': dimensions, 'relative_windows': windows, 'rules': rules}
+
+
+def prompt(question, context, store, mdl, examples, retry=None):
+    """(system, user) for one reading: the instructions and the semantic model, then the question, the page and the nearest
+    examples, and on the retry the reason the first reply was refused."""
+    system = INSTRUCTIONS + '\nThe semantic model:\n' + json.dumps(model_brief(mdl, store), separators=(',', ':'))
+    page = {'production_day': context.production_day, 'selected_shift': context.shift,
+            'scope': 'the selected shift' if getattr(context, 'scope', 'shift') == 'shift' else 'all three shifts',
+            'window_control': {'day': 'Day', 'week': 'Week', 'month': 'Month', 'fiscal': '4-4-5 period'}[getattr(context, 'period', 'day')]}
+    user = {'question': question, 'page': page,
+            'examples': [{'question': e['question'], 'definition': e.get('definition'), 'query': e['plan'], 'beside': e.get('beside', [])}
+                         for e in nearest(question, examples)]}
+    if retry:
+        user['your_previous_reply_was_refused_because'] = retry
+    if len((system + json.dumps(user)).encode()) > MAX_PROMPT_BYTES:
+        raise Unread('the semantic model and the examples are more than one reading may send')
+    return system, user
+
+
+def _reply(text):
+    if not isinstance(text, str) or len(text.encode()) > MAX_REPLY_BYTES:
+        raise Unread(f'a reply is one JSON object of at most {MAX_REPLY_BYTES} bytes')
+    start, end = text.find('{'), text.rfind('}')
+    try:
+        value = json.loads(text[start:end + 1]) if 0 <= start < end else None
+    except ValueError:
+        value = None
+    if not isinstance(value, dict) or len(value) != 1 or next(iter(value)) not in REPLY_KINDS:
+        raise Unread('reply with one JSON object holding exactly one of query, clarify or refuse')
+    if SQL.search(json.dumps(value)):
+        raise Unread('the reply writes SQL: write a semantic query, and the code compiles it')
+    return next(iter(value.items()))
+
+
+def _text(value, what):
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT:
+        raise Unread(f'{what} is one sentence of at most {MAX_TEXT} characters')
+    if DIGIT.search(value):
+        raise Unread(f'{what} holds a digit: write no figure, the code computes every number')
+    return value.strip()
+
+
+class ReadBack:
+    """The read-back planner over one store. `client(system, user)` is the provider adapter's one bounded call, returning the
+    reply's text (None: no model, the offline refusal stands); `model_name` is part of the cache key."""
+
+    def __init__(self, store, client=None, model_name=None, mdl=None, examples=None):
+        from . import examples as verified
+        self.store, self.client, self.model_name = store, client, model_name
+        self.mdl = mdl or semantic.model()
+        self.examples = examples if examples is not None else verified.load(mdl=self.mdl)
+        self.hash = examples_hash(self.examples)
+        self.cache, self.lock = OrderedDict(), threading.Lock()
+
+    # ---- the one entry point
+    def read(self, question, context):
+        """The reading of `question` asked on the page `context`: a dict whose `kind` is offline (the offline path answers:
+        `request`, `context`), example (a confirmed example answers), query (the planner's reading: `request`, `context`, `url`,
+        `defaults`), clarify (`question`, `readings`: each a `url` and its `read_as`, no figure) or refused (`reason`). `calls`
+        counts the model calls this reading made; `cached` says it came from the cache."""
+        try:
+            request, scoped = agent.route(question, context, self.store.production_days, self.store)
+            return {'kind': 'offline', 'request': request, 'context': scoped, 'calls': 0, 'cached': False}
+        except ValueError as exc:
+            refusal = str(exc)
+        example = self.example_for(question, context)
+        if example is not None:
+            return example
+        key = (normalize(question), page_of(context), self.model_name, self.hash)
+        with self.lock:
+            if key in self.cache:
+                self.cache.move_to_end(key)
+                return {**deepcopy(self.cache[key]), 'cached': True, 'calls': 0}
+        if self.client is None:
+            return {'kind': 'refused', 'reason': refusal, 'calls': 0, 'cached': False}
+        reading = self._ask(question, context, refusal)
+        if reading['kind'] != 'refused' or reading.get('read'):   # a provider failure is not cached: the next asking tries again
+            with self.lock:
+                self.cache[key] = deepcopy({k: v for k, v in reading.items() if k not in ('calls', 'cached')})
+                while len(self.cache) > CACHE_KEPT:
+                    self.cache.popitem(last=False)
+        return reading
+
+    def _ask(self, question, context, refusal):
+        from .openai_provider import ProviderError
+        retry, calls = None, 0
+        for _ in range(MAX_CALLS):
+            try:
+                system, user = prompt(question, context, self.store, self.mdl, self.examples, retry)
+            except Unread as exc:
+                return {'kind': 'refused', 'reason': f'{refusal} (the planner could not read it: {exc})', 'calls': calls, 'cached': False}
+            calls += 1
+            try:
+                text = self.client(system, user)
+            except ProviderError as exc:
+                # the model is down or over its bounds: the offline answer stands, which here is the parser's refusal
+                return {'kind': 'refused', 'reason': refusal, 'calls': calls, 'cached': False,
+                        'planner_error': getattr(exc, 'public_message', None) or str(exc)}
+            try:
+                reading = self.check(text, question, context)
+            except Unread as exc:
+                retry = str(exc)
+                continue
+            return {**reading, 'calls': calls, 'cached': False}
+        return {'kind': 'refused', 'reason': f'The planner could not read the question into the semantic model: {retry}', 'calls': calls,
+                'cached': False, 'read': True}
+
+    # ---- checking a reply
+    def check(self, text, question, context):
+        """The reading a reply holds, checked: Unread names what is wrong."""
+        kind, body = _reply(text)
+        if kind == 'refuse':
+            return {'kind': 'refused', 'reason': _text(body, 'a refusal') + ' (read by the planner; no figure was computed)', 'read': True}
+        if kind == 'query':
+            return {'kind': 'query', **self.query_of(body, question, context)}
+        if not isinstance(body, dict) or set(body) != {'question', 'readings'} or not isinstance(body['readings'], list) \
+                or not 2 <= len(body['readings']) <= 3:
+            raise Unread('clarify is {"question": TEXT, "readings": [two or three queries]}')
+        asked = _text(body['question'], 'a clarifying question')
+        readings = []
+        for one in body['readings']:
+            read = self.query_of(one, question, context)
+            readings.append({'url': read['url'], 'read_as': read['read_as']})
+        if len({r['url'] for r in readings}) != len(readings):
+            raise Unread('the readings of a clarifying question are different queries')
+        return {'kind': 'clarify', 'question': asked, 'readings': readings}
+
+    def query_of(self, query, question, context):
+        """One query of a reply, checked and placed: the semantic request, the context its address is in, the address itself
+        (which must resolve back to the same query), the Read as words of the defaults it applied and a short reading."""
+        from .urls import canonical_url, resolve_url
+        if not isinstance(query, dict) or not set(query) <= set(QUERY_FIELDS) or 'measure' not in query:
+            raise Unread(f'a query is an object with a measure and only these fields: {", ".join(QUERY_FIELDS)}')
+        query = dict(query)
+        day, defaults = context.production_day, []
+        shift = query.get('shift')
+        if shift is not None:
+            lower = agent.read_shorthand(str(question).lower())
+            own = re.search(r"\b(?:this|my|our)\s+shift\b", lower) is not None
+            if shift not in agent.named_shifts(lower) and not (own and shift == context.shift):
+                raise Unread('the question names no shift, so it reads all shifts: shift is null' if not own else
+                             f'"this shift" is the selected shift, shift {"one two three".split()[context.shift - 1]}')
+        window = query.get('window')
+        if window is None:
+            if getattr(context, 'period', 'day') != 'day':
+                window = {'period': context.period, 'anchor': day}   # the page's window wins over the default
+            else:
+                window = self.default_window(day)
+                defaults.append('window')
+        elif isinstance(window, str):
+            try:
+                window, _ = semantic.relative_window(window, day, self.mdl)
+            except (ValueError, KeyError) as exc:
+                raise Unread(f'window {window!r} is not a relative window of the model: {exc}') from None
+        each_shift = 'window' in defaults and shift is None and 'shift' not in (query.get('group_by') or []) \
+            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None
+        arguments = {**query, 'window': window, 'shift': shift}
+        if each_shift:
+            arguments['each_shift'] = True
+        try:
+            valid = semantic.validate(arguments, self.store, self.mdl)
+        except semantic.SemanticError as exc:
+            raise Unread(str(exc)) from None
+        scoped, valid = self.place(valid, context)
+        lead = {}
+        if valid.group_by and valid.order in ('value', 'value_asc'):
+            lead['rank'] = 'most' if valid.order == 'value' else 'least'
+        if 'window' in defaults:
+            lead['window_default'] = True
+        request = {'intent': 'semantic', 'shifts': [valid.shift] if valid.shift else [], 'kind': None, 'group_by': 'reason',
+                   'want_chart': bool(valid.group_by), 'ranking_metrics': [], 'asked': agent.asked_for(question),
+                   'plan': [{'tool': semantic.TOOL, 'arguments': valid.to_arguments()}], 'planned_by': 'readback'}
+        if lead:
+            request['lead'] = lead
+        try:
+            url = canonical_url(request, scoped, machine_id=self.store.machine_id)
+            back = resolve_url(url, self.store)
+        except ValueError as exc:
+            raise Unread(f'the reading has no address that replays it: {exc}') from None
+        if back['request']['plan'][0]['arguments'] != valid.to_arguments():
+            raise Unread('the reading\'s address does not replay the same query')
+        from .examples import describe
+        return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': describe(valid.to_arguments(), self.mdl)}
+
+    def default_window(self, day):
+        """The owner's no-window default on the page's day: the previous Monday-to-Friday week (the model's rule names it)."""
+        rule = next((r for r in self.mdl.spec['defaults']['rules'] if r['id'] == DEFAULT_RULE), None)
+        if rule is None:
+            raise Unread(f'the model has no {DEFAULT_RULE} rule: the planner applies no default the owner did not rule')
+        window, _ = semantic.relative_window(rule['applies']['window'], day, self.mdl)
+        return window
+
+    def place(self, valid, context):
+        """(the context the reading's address is in, the query anchored there): a window the page's own window holds stays on the
+        page; any other moves the page to a production day inside it, on that window's grain, as a question that says "last
+        week" moves the controls (agent.question_scope). All shifts is the day scope; a named shift its own."""
+        from .record_store import parse_window
+        window = valid.window
+        scope = 'day' if valid.shift is None else 'shift'
+        shift = valid.shift or context.shift
+        period, day = getattr(context, 'period', 'day'), context.production_day
+        if window['period'] in (semantic.YTD, *semantic.TO_DATE):
+            if window['anchor'] != day:
+                raise Unread('a window to date ends on the page\'s day: anchor it there')
+            moved = agent.Context(day, shift, scope=scope, period=period)
+            return moved, valid
+        _, _, start, end = parse_window(window)
+        if window['period'] == period and start <= date.fromisoformat(day) <= end:
+            return agent.Context(day, shift, scope=scope, period=period), semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': day}}, self.store, self.mdl)
+        held = [d for d in self.store.production_days if start.isoformat() <= d <= end.isoformat()]
+        if not held:
+            raise Unread(f'the window {start.isoformat()} to {end.isoformat()} holds no production day of the records')
+        if window['period'] != period and start <= date.fromisoformat(day) <= end:
+            anchor = day   # "this week" under Day: the page stays, the window is the one that holds its day
+            moved = agent.Context(day, shift, scope=scope, period=period)
+        else:
+            anchor = window['anchor'] if window['anchor'] in held else held[-1]   # "last week" is anchored on its Monday, as the router does
+            moved = agent.Context(anchor, shift, scope=scope, period=window['period'])
+        return moved, semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': anchor}}, self.store, self.mdl)
+
+    def example_for(self, question, context):
+        """A question equal to a confirmed example's wording answers from that example's plan, in the window the wording asks,
+        with no call; None otherwise."""
+        from .examples import queries
+        words = normalize(question)
+        for said, example, window in confirmed(self.examples):
+            if said != words:
+                continue
+            (query,), _ = queries(example, context.production_day, window, self.mdl)
+            read = self.query_of({k: v for k, v in query.items() if k in QUERY_FIELDS}, question, context)
+            return {'kind': 'example', 'example': example['id'], **read, 'calls': 0, 'cached': False}
+        return None
+
+
+def anthropic_client(key, budget, model=None):
+    """The one bounded call through the provider adapter (`AnthropicAnalyst.read_question`): the server's key, its budget
+    ledger and its model; temperature 0, the adapter's time, byte and call limits."""
+    from .anthropic_provider import AnthropicAnalyst
+
+    def call(system, user):
+        analyst = AnthropicAnalyst(key, budget, model=model)
+        try:
+            return analyst.read_question(system, user)
+        finally:
+            analyst.close()
+    return call
