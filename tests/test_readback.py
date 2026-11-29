@@ -410,3 +410,22 @@ def test_the_reviewers_recheck_rates_windows_models_and_the_default_mark(store, 
     with pytest.raises(ValueError, match='default=window marks'):
         resolve_url('/corr/1/day/2026-09-14?measure=semantic&m=stops&window=week&default=window', store)
     assert resolve_url('/corr/1/week/2026-09-07?measure=semantic&m=stops&default=window', store)['request']['lead'] == {'window_default': True}
+
+
+@pytest.mark.parametrize('words, window', [
+    ('in August 2025', {'period': 'month', 'anchor': '2025-08-01'}),   # a month with its year: never this year's month
+    ('the week before last', {'period': 'week', 'anchor': '2026-08-31'}),
+    ('two weeks ago', {'period': 'week', 'anchor': '2026-08-31'}),
+])
+def test_a_window_the_check_cannot_place_is_said_and_never_the_default(store, words, window):
+    """The reviewer's final check: a year beside a month, or date words the check does not place, still name a window: the model's
+    window stands (the Read as line shows it) and null is sent back, never the plant's default for a question that names none."""
+    question = f'top operator downtime reasons {words}'
+    with pytest.raises(ValueError):
+        agent.route(question, PAGE, store.production_days, store)
+    reply = query(window=window)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(reply)).read(question, PAGE)
+    assert reading['kind'] == 'query' and reading['defaults'] == [] and 'default=window' not in reading['url'], reading.get('reason')
+    nulled = query(window=None)
+    refused = readback.ReadBack(store, client=ScriptedTestDouble(nulled, nulled)).read(question, PAGE)
+    assert refused['kind'] == 'refused' and 'the question names a window' in refused['reason']

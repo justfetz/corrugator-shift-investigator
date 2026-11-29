@@ -49,6 +49,10 @@ REPLY_KINDS = ('query', 'clarify', 'refuse')
 SQL = re.compile(r'\b(?:select|insert|update|delete|drop|create|alter|attach|copy|pragma|with)\b[^"]*\b(?:from|into|table|database|as)\b|;',
                  re.I)
 DEFAULT_RULE = 'no_window_planner'
+# Date words that name a window `window_named` does not place: the question names a window (never the default), and the code checks
+# no dates for it ("two weeks ago", "the week before last", "since June", "the week of 7 September", a quarter, a year, a date)
+UNPLACED_DATE = (r"\bago\b|\bbefore\s+last\b|\bsince\b|\bweek\s+of\b|\bquarters?\b|\bq[1-4]\b|\b(?:19|20)\d\d\b|\b\d{4}-\d{2}-\d{2}\b"
+                 r"|\b(?:past|last)\s+(?:\d+|two|three|four|five|six|several|few)\s+(?:days|weeks|months)\b")
 
 INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
 {"query": QUERY}: the question read as one semantic query;
@@ -191,6 +195,8 @@ def window_named(question, day, mdl):
     lower = agent.correct_typos(agent.read_shorthand(str(question).lower()))
     if re.search(semantic_parse.ytd_pattern(mdl), lower):
         return (day_of(int(day[:4]), 1, 1), day_of.fromisoformat(day))
+    if re.search(r"\b(?:19|20)\d\d\b", lower) or re.search(UNPLACED_DATE, lower):
+        return None   # a year, or date words this check does not place ("August 2025", "the week before last"): the code checks no date
     relative = agent.relative_window(lower)
     if relative:
         _, _, start, end = parse_window({'period': relative[1], 'anchor': day})
@@ -219,7 +225,10 @@ def window_words(question, mdl):
     if said:
         return said[0][2]
     to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(r"\b(?:week|month|period|quarter)\s+to\s+date\b|\b[wmpq]td\b", lower)
-    return to_date[0].strip() if to_date else None
+    if to_date:
+        return to_date[0].strip()
+    other = re.search(UNPLACED_DATE, lower)   # date words of a window the model may write and this file does not place
+    return other[0].strip() if other else None
 
 
 class ReadBack:
