@@ -90,13 +90,27 @@ The SQL is DuckDB's (the store is an in-memory DuckDB database). Some of its for
 
 {{compiled.limit}}
 
+#### The statements read beside the ranking
+
+A ranking of stop reasons by downtime minutes reads more measures beside each row, by the owner's rule for ranking stop reasons, {{beside.rule}} The measures are {{beside.measures}}. The plan carries no field for them: the reason dimension's `rank_by` in the model names them, so a question and its address read the same, and `semantic.run` adds them to any ranking of that split by that measure.
+
+`semantic.run` reads each with a statement of its own over the same records, filtered and split the same way: the compiler's rows statement for the worked plan with these fields changed, and nothing else.
+
+{{beside.plan}}
+
+The order is the reason's own, not the value's, and the limit is the most rows one request lists, {{beside.limit}}, so every reason of the split comes back whatever its rank, and each ranked row finds its value. `run` matches each row of a beside statement to the ranked row of the same reason (its column {{beside.key}}) and puts its `value` beside it, as the row's {{beside.columns}}. A ranked reason always has stops under the filter, so it always finds its row; were one missing, a count would read none recorded and a ratio no value. And `run` refuses the answer when the split has more reasons than one request lists.
+
+{{beside.statements}}
+
+Each is the compiler's rows statement for its own plan, so it carries more than `run` reads from it, {{beside.carried}}: `run` reads only {{beside.key}} and `value`.
+
 Beside them, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table that never calls the compiler, written from the example's definition, {{example.definition}}. `q` runs one query on the store and returns its rows, and `a` and `b` are the window's first and last days. The test compares the oracle with the example on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
 
 {{oracle}}
 
 {{oracle.rows}}
 
-The example's side is its answer through the compiler (`examples.run_example`): its value is the rows statement above, and its stops and minutes per stop come from more semantic queries over the same split, one per measure it reads beside. The pairs can differ in the last digits: the compiler divides each stop's seconds before summing, the oracle divides the sum, and the test's tolerance covers that.
+The example's side is its answer through the compiler (`examples.run_example`): its value is the rows statement above, and its stops and minutes per stop come from more semantic queries over the same split, one per measure it reads beside. The pairs can differ in the last digits: the compiler divides each stop's seconds before summing, the oracle divides the sum, and the test's tolerance covers that. The build also holds the oracle to the worked answer's own rows, with the same tolerances, field by field: {{oracle.answer_fields}}. Those are the rows statement's value and share and the beside statements' values, the columns of [the rows](#the-rows-that-come-back-and-their-receipt) below.
 
 Each value the plan carries, the window's dates, the filter's value and the limit, is a bound parameter (`?`), never pasted into the SQL text:
 
@@ -104,7 +118,7 @@ Each value the plan carries, the window's dates, the filter's value and the limi
 - The names in the text, the table, the columns and the expressions, come only from the model file, which a visitor cannot touch.
 - The same text runs for any week or any stop kind, so a check of the text holds for every value bound into it (a filter on another dimension adds its own `AND … = ?`, a different text).
 
-`semantic.run` executes the statements on the store under its lock, its time cap and its row cap and, when every row of a sum is listed, refuses the answer if those rows do not add up to the total statement's value. The answer's query box shows the SQL it ran, which the build checks is the statements above, joined:
+`semantic.run` executes the statements on the store under its lock, its time cap and its row cap and, when every row of a sum is listed, refuses the answer if those rows do not add up to the total statement's value. The answer's query box shows the SQL it ran, which the build checks is {{trace.statements}}, joined:
 
 {{trace.sql}}
 
@@ -115,6 +129,8 @@ with one list of bound values per statement:
 ### The rows that come back, and their receipt
 
 {{rows}}
+
+{{rows.beside}}
 
 Each row carries its **receipt**: `source_count`, the number of records the row summed, and `source_ids`, the ids of those records (the first {{receipt.cap}}, sorted; the table above prints the first few). The receipt link opens the records themselves in the data browser, `/data`, with the filter the row read, for example {{receipt.first}} for {{rows.first}}, or {{receipt.url}} for the total. The data browser runs its own fixed, parameterized query, and shows it.
 

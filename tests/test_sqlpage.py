@@ -40,6 +40,30 @@ def code_blocks(markup, lang):
     return [html.unescape(b) for b in re.findall(rf'<pre><code class="language-{lang}">(.*?)</code></pre>', markup, re.S)]
 
 
+def worked_plan(store):
+    request, _ = route(sqlpage.QUESTION, Context(SCORE_DAY, SCORE_SHIFT, scope=SCORE_SCOPE, period='day'), store.production_days, store)
+    return request['plan'][0]['arguments']
+
+
+def beside_statements(plan, store):
+    """Computed a second way: the measures the model file reads beside a ranking of the plan's split (its dimension's
+    `rank_by` `beside`, read from the JSON here), each compiled as the plan with that measure, in the dimension's order, at
+    the most rows one request lists; [(measure, its rows statement)]."""
+    spec = json.loads(semantic.MODEL_PATH.read_text(encoding='utf-8'))
+    (dim,) = [d for d in spec['dimensions'] if d['name'] == plan['group_by'][0]]
+    assert dim['rank_by']['measure'] == plan['measure'] and dim['rank_by']['beside'], 'the worked plan reads measures beside it'
+    out = []
+    for name in dim['rank_by']['beside']:
+        sub = semantic.validate({**plan, 'measure': name, 'compare': None, 'order': 'dimension', 'limit': semantic.MAX_LIMIT}, store)
+        (rows,) = [s for s in semantic.compile_query(sub, bounds=(store._first, store._last)).statements if s.name == 'groups']
+        out.append((name, rows))
+    return out
+
+
+def between(text, start, end):
+    return text[text.index(start):text.index(end, text.index(start))]
+
+
 def repo_copy(tmp_path):
     """What the docs build reads, to break one file at a time."""
     for source in [p['source'] for p in docsite.pages()] + list(docsite.FIGURE_SOURCES) + list(docsite.RENDERED_SOURCES):
@@ -72,7 +96,7 @@ def test_the_built_page_holds_the_compilers_sql(page, store):
     for statement in statements:
         assert statement in sql, 'each statement the compiler wrote is a SQL block of its own'
     compiled = semantic.compile_query(semantic.validate(plan, store), bounds=(store._first, store._last))
-    assert [s.sql for s in compiled.statements] == statements
+    assert [s.sql for s in compiled.statements] + [s.sql for _, s in beside_statements(plan, store)] == statements
     assert result['trace']['sql'] in sql, 'and the query box\'s joined text'
     assert str(result['trace']['parameters']).replace("'", '"') in code_blocks(page, 'json'), 'one list of bound values per statement'
     text = text_of(page)
@@ -226,18 +250,25 @@ def test_the_limit_bound_is_the_plans_and_any_other_fails_the_build(page, store,
     """Item 1: the rows statement's LIMIT is checked against the validated plan's limit, never against the value under test, and a
     compiler that binds more rows than the plan names fails the build unless the page can say why (the rows a ranking of stops sets
     apart, PR #186), whichever of the two pull requests lands second."""
-    request, _ = route(sqlpage.QUESTION, Context(SCORE_DAY, SCORE_SHIFT, scope=SCORE_SCOPE, period='day'), store.production_days, store)
-    limit = semantic.validate(request['plan'][0]['arguments'], store).limit
-    assert f"{limit}the plan's limit, the rows the statement returns at most" in text_of(page)
-    assert f"The rows statement's last bound value is the plan's limit, {limit}," in text_of(page)
+    valid = semantic.validate(worked_plan(store), store)
+    limit = valid.limit
+    # PR #186 landed first (the catch-up, item 4): the rows statement binds the plan's limit and the values a ranking of stops sets
+    # apart, and the page says so, naming them
+    extra = semantic.apart_slack(semantic.model(), valid)
+    assert extra > 0, 'a ranking of stop reasons reads the values it sets apart beyond its limit'
+    text = text_of(page)
+    assert f"{limit + extra}the plan's limit, {limit}, and the {extra} rows set apart beyond it" in text
+    assert f"The rows statement binds {limit + extra} where the plan's limit is {limit}: a ranking of stops reads the {extra} values" in text
+    assert "The rows statement's last bound value is the plan's limit" not in text
+    for reason in ('Planned maintenance', 'Power outage'):
+        assert reason in between(text, f'The rows statement binds {limit + extra}', 'Beside them, the same rows'), reason
     _bump_limit(monkeypatch, 1)
-    with pytest.raises(sqlpage.PageError, match="binds 6 where the page names the plan's limit"):
+    with pytest.raises(sqlpage.PageError, match=f"binds {limit + extra + 1} where the page names the plan's limit"):
         sqlpage.figures(ROOT)
     monkeypatch.undo()
-    _bump_limit(monkeypatch, 2, extra=2)
-    if getattr(semantic, 'set_apart', None) is None:   # before PR #186 the model sets nothing apart: the page cannot name the rows
-        with pytest.raises(sqlpage.PageError, match="beyond the plan's limit, and the page cannot name them"):
-            sqlpage.figures(ROOT)
+    _bump_limit(monkeypatch, 1, extra=extra + 1)   # a slack the model's set-apart values do not account for
+    with pytest.raises(sqlpage.PageError, match="beyond the plan's limit, and the page cannot name them"):
+        sqlpage.figures(ROOT)
 
 
 def test_the_tolerance_is_the_one_the_oracle_comparison_uses(tmp_path):
@@ -306,3 +337,101 @@ def test_the_terms_are_defined_from_the_code(page, store):
         assert word + kind in text, reason
     assert 'planned maintenance listed apart' not in text
     assert 'the largest unplanned reason' in text, "the fixed tool's own card, which sets planned maintenance apart"
+
+
+# ---- The catch-up with main after PR #186 (the coordinator's comment on PR #191 at head 612fe62)
+
+def _trace_of(result):
+    return list(zip(result['trace']['sql'].split(';\n'), result['trace']['parameters']))
+
+
+def _set_trace(result, pairs):
+    result['trace']['sql'] = ';\n'.join(s for s, _ in pairs)
+    result['trace']['parameters'] = [p for _, p in pairs]
+
+
+@pytest.mark.parametrize('change, message', [
+    ('drop', 'not the statements compile_query returns for its plan followed by the beside statements'),
+    ('add', 'not the statements compile_query returns for its plan followed by the beside statements'),
+    ('swap', 'not the statements compile_query returns for its plan followed by the beside statements'),
+    ('rebind', 'not the statements compile_query returns for its plan followed by the beside statements'),
+    ('fewer', 'names other measures beside the ranking than the model'),
+])
+def test_the_trace_is_the_compiled_statements_then_exactly_the_beside_statements(monkeypatch, change, message):
+    """Item 2: the answer's trace is compile_query's statements followed by the beside statements `run` names, one per measure, in
+    order. A beside statement dropped, added, out of order or bound to another value fails the build, and so does an answer that
+    names other measures beside the ranking than the model's rule."""
+    real = semantic.run
+
+    def other(*args, **kwargs):
+        result = real(*args, **kwargs)
+        if result.get('beside'):
+            pairs = _trace_of(result)
+            if change == 'drop':
+                pairs = pairs[:-1]
+            elif change == 'add':
+                pairs = pairs + pairs[-1:]
+            elif change == 'swap':
+                pairs = pairs[:-2] + [pairs[-1], pairs[-2]]
+            elif change == 'rebind':
+                pairs[-1] = (pairs[-1][0], pairs[-1][1][:-1] + [pairs[-1][1][-1] - 1])
+            else:
+                result['beside'] = result['beside'][:-1]
+                pairs = pairs[:-1]
+            _set_trace(result, pairs)
+        return result
+    monkeypatch.setattr(semantic, 'run', other)
+    with pytest.raises(sqlpage.PageError, match=message):
+        sqlpage.figures(ROOT)
+
+
+def test_the_beside_statements_are_shown_and_explained(page, store):
+    """Item 3: each beside statement is on the page as a SQL block of its own, with its bound values, after the compiled statements
+    and before the query box's joined text, rendered from the real run; the sentence about the joined text names both kinds."""
+    plan = worked_plan(store)
+    mdl = semantic.model()
+    besides = beside_statements(plan, store)
+    text = text_of(page)
+    section = between(text, 'The compiled statements and their bound values', 'The rows that come back, and their receipt')
+    sql = code_blocks(page, 'sql')
+    for name, statement in besides:
+        assert statement.sql in sql and statement.sql in section, name
+        assert mdl.measures[name]['label'] in section and name in section, name
+    assert f"{semantic.MAX_LIMIT}the most rows one request lists" in section
+    joined = semantic.run(plan, store)['trace']['sql']
+    assert section.index(besides[-1][1].sql) < section.index(joined), 'shown before the joined text'
+    assert 'which the build checks is the statements above, joined' not in text
+    assert 'which the build checks is the compiled statements above followed by the beside statements' in text
+    assert 'the owner\'s rule for ranking stop reasons' in section and 'reason_ranking' in section
+
+
+def test_the_rows_carry_their_share_stops_and_minutes_per_stop(page, store):
+    """Item 5: the worked rows table renders each row's share and the measures read beside it, from the real run."""
+    result = semantic.run(worked_plan(store), store)
+    assert result['beside'] == [name for name, _ in beside_statements(worked_plan(store), store)]
+    section = between(page, 'The rows that come back, and their receipt', 'Each row carries its')
+    cells = [[text_of(c).strip() for c in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', tr, re.S)] for tr in re.findall(r'<tr>(.*?)</tr>', section, re.S)]
+    head, body = cells[0], {r[0]: dict(zip(cells[0], r)) for r in cells[1:]}
+    mdl = semantic.model()
+    columns = {'value': head[1], 'share_pct': 'Share %'}
+    for name in result['beside']:
+        (columns[f'beside_{name}'],) = [h for h in head if h.startswith(mdl.measures[name]['label'])]
+    for row in result['rows']:
+        for field, column in columns.items():
+            shown = repr(row[field]) if isinstance(row[field], float) else str(row[field])
+            assert body[row['label']][column] == shown, (row['label'], field)
+
+
+def test_the_oracle_is_held_to_the_answers_beside_columns_too(monkeypatch):
+    """Item 5: the page says the build compares the oracle with the answer's own rows, share and the beside measures included: an
+    answer whose stops column disagrees with the oracle fails the build, though the example's own comparison still agrees."""
+    real = semantic.run
+
+    def other(*args, **kwargs):
+        result = real(*args, **kwargs)
+        if result.get('beside'):
+            result['rows'][0]['beside_stops'] += 1
+        return result
+    monkeypatch.setattr(semantic, 'run', other)
+    with pytest.raises(sqlpage.PageError, match="are not the answer's rows: stops"):
+        sqlpage.figures(ROOT)

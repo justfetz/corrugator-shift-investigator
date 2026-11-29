@@ -11,10 +11,12 @@ refusal cases from `evals/golden.json`, and the reading score from `examples.rea
 
 The page states facts about those blocks, and each one is checked here, so the build fails rather than print a page that
 disagrees with the code (`PageError`): the router reads the question as the verified example's plan, the SQL the answer
-ran is the statements `compile_query` returns, each piece of the model the page shows is in that SQL, every bound value
-is the value its label names, the fixed tool's question is a routing golden that runs that tool over the same week, the
-oracle is the test's own and, run here on the worked week (the test runs it in the example's other windows), agrees with
-the example as the test compares them, and the value golden's total is the answer's total.
+ran is the statements `compile_query` returns followed by exactly the beside statements `run` names (PR #186: one per
+measure the owner's reason_ranking reads beside each row), each piece of the model the page shows is in that SQL, every
+bound value is the value its label names, the fixed tool's question is a routing golden that runs that tool over the same
+week, the oracle is the test's own and, run here on the worked week (the test runs it in the example's other windows),
+agrees with the example as the test compares them and with the answer's own rows field by field, and the value golden's
+total is the answer's total.
 
 The records are the golden window's (the window ending `evals/golden_values.json`'s `as_of`, as the image builds
 `/app/prebuilt-golden`): the process's own store when it holds that window (pytest pins it), else the prebuilt folder
@@ -122,6 +124,12 @@ def _table(head, rows):
     out = ['| ' + ' | '.join(head) + ' |', '| ' + ' | '.join('---' for _ in head) + ' |']
     out += ['| ' + ' | '.join(_cell(c) for c in row) + ' |' for row in rows]
     return '\n'.join(out)
+
+
+def _unit_label(m, before, after='', lower=True):
+    """A measure's label, with its unit when the unit is not the label again ("Stops" in stops is said once)."""
+    label = m['label'].lower() if lower else m['label']
+    return label if m['unit'].lower() == m['label'].lower() else f'{label}{before}{m["unit"]}{after}'
 
 
 def _quote(sections):
@@ -374,8 +382,27 @@ def figures(root, store=None):
     fill = bool(valid.group_by) and (mdl.dimensions[valid.group_by[0]]['type'] == 'time' or semantic.store_values(valid.group_by[0], store, mdl) is not None)
     compiled = semantic.compile_query(valid, mdl, zero_fill=fill, bounds=(store._first, store._last))
     ran = data['trace']
-    if ran['sql'] != ';\n'.join(s.sql for s in compiled.statements) or ran['parameters'] != [[semantic._plain(p) for p in s.params] for s in compiled.statements]:
-        raise PageError('the SQL the answer ran is not the statements compile_query returns for its plan')
+    # The measures `run` reads beside a ranking (PR #186: the owner's reason_ranking), each by a statement of its own over the same
+    # records, split the same way: the plan with that measure, in the split's own order, at the most rows one request lists, compiled
+    # here as `run` compiles it. The trace must be compile_query's statements followed by exactly these, one per measure the answer
+    # names beside it, in order; anything else fails the build (the catch-up with main, item 2).
+    beside = list(semantic.beside_of(mdl, valid))
+    if list(data.get('beside') or []) != beside:
+        raise PageError(f'the answer names other measures beside the ranking than the model reads beside its split: '
+                        f'{data.get("beside")}, the model {beside}')
+    besides = []
+    for name in beside:
+        sub_plan = {**{k: v for k, v in valid.to_arguments().items() if k != 'share'}, 'measure': name, 'compare': None,
+                    'order': 'dimension', 'limit': semantic.MAX_LIMIT}
+        sub = semantic.validate(sub_plan, store, mdl)
+        found = [s for s in semantic.compile_query(sub, mdl, bounds=(store._first, store._last)).statements if s.name == 'groups']
+        if len(found) != 1:
+            raise PageError(f'the plan of {name} beside the ranking compiles to {len(found)} rows statements')
+        besides.append((name, sub_plan, sub, found[0]))
+    expected = list(compiled.statements) + [b[3] for b in besides]
+    if ran['sql'] != ';\n'.join(s.sql for s in expected) or ran['parameters'] != [[semantic._plain(p) for p in s.params] for s in expected]:
+        raise PageError('the SQL the answer ran is not the statements compile_query returns for its plan followed by the beside '
+                        'statements run names')
     whole = '\n'.join(s.sql for s in compiled.statements)
     for name, _, sql in pieces:
         if sql not in whole:
@@ -390,20 +417,29 @@ def figures(root, store=None):
     # The LIMIT the rows statement binds is the plan's limit (the coordinator's review of PR #191, item 1), or the plan's limit and the
     # rows a ranking of stops reads beyond it (`Compiled.extra`, PR #186: the values it sets apart, shown beside the N it ranks), which
     # the page then says; any other bound fails the build
-    extra = getattr(compiled, 'extra', 0)
+    extra = compiled.extra
     if extra:
-        set_apart = getattr(semantic, 'set_apart', None)
         lever, dim_of = semantic._lever(mdl, valid.measure, {}, valid.filters), valid.group_by[0]
         apart = [v for v in semantic.store_values(dim_of, store, mdl) or []
-                 if set_apart and set_apart(measure['entity'], mdl.value_lever(dim_of, v), lever)]
+                 if semantic.set_apart(measure['entity'], mdl.value_lever(dim_of, v), lever)]
         if len(apart) != extra:
             raise PageError(f'the rows statement reads {extra} rows beyond the plan\'s limit, and the page cannot name them: {apart}')
         listed = [r['label'] for r in data['rows'] if r[dim_of] in apart]
+        if listed:
+            here = f'Here {", ".join(listed)} came back and {"is" if len(listed) == 1 else "are"} listed apart.'
+        else:
+            # why none came back, read from the records: each set-apart value is logged under kinds the plan's kind filter does not keep
+            kept = valid.filters.get('kind')
+            logged = {v: [r['kind'] for r in store._fetch(f'SELECT DISTINCT kind FROM stops WHERE {dim_of} = ? ORDER BY kind', [v], 10)]
+                      for v in apart} if dim_of == 'reason' else {}
+            if kept is not None and logged and all(kinds and kept not in kinds for kinds in logged.values()):
+                here = (f'Here the kind filter keeps none of them ({"; ".join(f"{_code(v)} is logged as {", ".join(_code(k) for k in kinds)}" for v, kinds in logged.items())}, '
+                        f'never as {_code(kept)}), so the answer lists only the rows that rank.')
+            else:
+                here = 'Here none of them came back before the last row that ranks, so the answer lists only the rows that rank.'
         out['compiled.limit'] = (f'The rows statement binds {valid.limit + extra} where the plan\'s limit is {valid.limit}: a ranking of stops '
                                  f'reads the {extra} values it sets apart ({", ".join(_code(v) for v in apart)}, whose lever is not the '
-                                 f'measure\'s) beyond its limit, so the answer can list them beside the {valid.limit} rows that rank. '
-                                 + (f'Here {", ".join(listed)} came back and {"is" if len(listed) == 1 else "are"} listed apart.' if listed else
-                                    'Here the filter keeps none of them, so the answer lists only the rows that rank.'))
+                                 f'measure\'s) beyond its limit, so the answer can list them beside the {valid.limit} rows that rank. ' + here)
     else:
         out['compiled.limit'] = (f'The rows statement\'s last bound value is the plan\'s limit, {valid.limit}, the rows it returns at most; '
                                  'the total statement returns one row.')
@@ -419,6 +455,68 @@ def figures(root, store=None):
                       + _bound(statement, labels))
     out['compiled'] = '\n\n'.join(blocks)
     out['compiled.count_words'] = ' and '.join(_code(s.name) for s in compiled.statements)
+
+    # The beside statements (the catch-up with main, item 3): the owner's rule that names them, the fields their plans change, and
+    # each statement with its bound values, from the run above
+    dim = valid.group_by[0]
+    rules = [r for r in mdl.spec['defaults']['rules'] if (r.get('applies') or {}).get('dimension') == dim
+             and (r.get('applies') or {}).get('measure') == valid.measure and (r['applies'].get('beside') or []) == beside]
+    if beside and len(rules) != 1:
+        raise PageError(f'no one rule of the model\'s defaults reads {beside} beside a ranking of {dim} by {valid.measure}: the page names it')
+    if beside:
+        rule = rules[0]
+        out['beside.rule'] = (f'{_code(rule["id"])} in the model\'s `defaults`, ruled by the {rule["ruled_by"]} on '
+                              f'{date.fromisoformat(rule["ruled_on"]).strftime("%-d %B %Y")}: "{_cell(rule["rule"])}"')
+        out['beside.measures'] = ' and '.join(f'{_code(n)} ({_unit_label(mdl.measures[n], ", in ")})' for n in beside)
+        out['beside.columns'] = ' and '.join(_code(f'beside_{n}') for n in beside)
+        base = {k: v for k, v in valid.to_arguments().items() if k != 'share'}
+        changed = [k for k in ('measure', 'order', 'limit') if any(b[1].get(k) != base.get(k) for b in besides)]
+        if {k for b in besides for k in b[1] if b[1][k] != base.get(k)} != set(changed) or len(changed) != 3:
+            raise PageError(f'run changes other fields of the plan for a measure beside it than the measure, the order and the limit')
+        out['beside.plan'] = _table(['Field', 'The worked plan', *(f'Beside: {_code(n)}' for n in beside)],
+                                    [[_code(k), _code(json.dumps(base.get(k))), *(_code(json.dumps(b[1][k])) for b in besides)] for k in changed])
+        out['beside.limit'] = str(semantic.MAX_LIMIT)
+        if not ({'count'} <= set(semantic.ADDITIVE) and 'ratio' not in semantic.ADDITIVE):
+            raise PageError('a reason with no stop no longer reads a recorded zero for a count and no value for a ratio beside the ranking')
+        beside_blocks = []
+        for name, _, sub, statement in besides:
+            m = mdl.measures[name]
+            if m['agg'] == 'ratio':
+                made = (f'the ratio of {_code(m["numerator"])} over {_code(m["denominator"])}: `numerator` is '
+                        f'{_code(semantic._aggregate(mdl, m["numerator"]))} and `denominator` {_code(semantic._aggregate(mdl, m["denominator"]))}, '
+                        f'and `value` divides them')
+                parts = [semantic._aggregate(mdl, m['numerator']), semantic._aggregate(mdl, m['denominator']), 'numerator / nullif(denominator, 0)']
+            else:
+                made = f'aggregated as {m["agg"]}: `value` is {_code(semantic._aggregate(mdl, name))}'
+                parts = [semantic._aggregate(mdl, name) + ' AS value']
+            if any(p not in statement.sql for p in parts) or 'ORDER BY d0 ASC' not in statement.sql:
+                raise PageError(f'the statement beside the ranking for {name} is not the one the page describes: {parts}')
+            labels = [(start, 'the window\'s first production day'), (end, 'the window\'s last production day')]
+            if sub.shift is not None:
+                labels.append((sub.shift, 'the shift'))
+            labels += [(value, f'the {d} filter') for d, value in sub.filters.items()]
+            labels.append((semantic.MAX_LIMIT, 'the most rows one request lists'))
+            beside_blocks.append(f'**{_code(name)}** ({_cell(m["label"])}: {_cell(m["description"][:1].lower() + m["description"][1:].rstrip("."))}), {made}; each row\'s value '
+                                 f'is its `beside_{name}`.\n\n{_fence(statement.sql, "sql")}\n\n' + _bound(statement, labels))
+        out['beside.statements'] = '\n\n'.join(beside_blocks)
+        if not all(' AS d0, ' in b[3].sql for b in besides):
+            raise PageError('a beside statement no longer names its split d0: the page says run matches its rows by it')
+        out['beside.key'] = '`d0`'
+        carried = ['the `groups` column'] if all(' AS groups ' in b[3].sql for b in besides) else []
+        shared = [b[0] for b in besides if ' AS share_pct' in b[3].sql]
+        if shared:
+            carried.append('a share' if len(shared) == len(besides) else
+                           f'in the statement for {" and ".join(_code(n) for n in shared)}, a share (the compiler adds one to a split of a '
+                           f'{" or a ".join(sorted(semantic.ADDITIVE))})')
+        if not carried:
+            raise PageError('the beside statements carry no column beyond the reason and the value: the page says what they carry')
+        if all(' AS source_count, ' in b[3].sql and ' AS source_ids ' in b[3].sql for b in besides):
+            carried.insert(1, 'the receipt\'s `source_count` and `source_ids`')
+        out['beside.carried'] = ', '.join(carried[:-1]) + (' and ' if len(carried) > 1 else '') + carried[-1]
+        out['trace.statements'] = (f'the compiled statements above followed by the beside statements: {" and ".join(_code(s.name) for s in compiled.statements)}, '
+                                   f'then one for each of {" and ".join(_code(n) for n in beside)}, in that order and nothing else')
+    else:
+        raise PageError('the worked plan reads no measure beside its ranking: the page explains the beside statements')
     out['trace.sql'] = _fence(ran['sql'], 'sql')
     out['trace.parameters'] = _fence(json.dumps(ran['parameters']), 'json')
 
@@ -430,11 +528,18 @@ def figures(root, store=None):
     table = []
     for row, link in zip(data['rows'], rows_links):
         ids = ', '.join(_code(i) for i in row['source_ids'][:SHOWN_IDS]) + (', …' if len(row['source_ids']) > SHOWN_IDS else '')
-        table.append([row['label'], _code(_number(row['value'])), _code(_number(row['share_pct'])), _code(row['source_count']), ids,
-                      f'[the rows]({link})'])
-    table.append(['**Total**', _code(_number(data['value'])), '', _code(data['source_count']), '', f'[the rows]({entry["source"]["url"]})'])
-    out['rows'] = _table([mdl.dimensions[dim]['label'], f'Value ({measure["unit"]})', 'Share %', '`source_count`',
-                          '`source_ids` (the first)', 'Receipt in /data'], table)
+        if any(f'beside_{n}' not in row for n in beside):
+            raise PageError(f'the row {row["label"]} carries no value of a measure the answer reads beside it')
+        table.append([row['label'], _code(_number(row['value'])), _code(_number(row['share_pct'])),
+                      *(_code(_number(row[f'beside_{n}'])) for n in beside), _code(row['source_count']), ids, f'[the rows]({link})'])
+    table.append(['**Total**', _code(_number(data['value'])), '', *('' for _ in beside), _code(data['source_count']), '',
+                  f'[the rows]({entry["source"]["url"]})'])
+    out['rows'] = _table([mdl.dimensions[dim]['label'], f'Value ({measure["unit"]})', 'Share %',
+                          *(_unit_label(mdl.measures[n], ' (', ')', lower=False) for n in beside),
+                          '`source_count`', '`source_ids` (the first)', 'Receipt in /data'], table)
+    out['rows.beside'] = (f'Share % is each row\'s `share_pct`, from the rows statement\'s window function, and '
+                          + ' and '.join(f'{mdl.measures[n]["label"]} its {_code(f"beside_{n}")}' for n in beside)
+                          + ', from the beside statements. The total row has no share or value beside it: the answer reads them for each row only.')
     out['rows.first'] = _code(data['rows'][0]['label'])
     out['receipt.cap'] = str(semantic.SOURCE_ID_CAP)
     out['receipt.url'] = f'[{_code(entry["source"]["url"])}]({entry["source"]["url"]})'
@@ -545,8 +650,24 @@ def figures(root, store=None):
         if any(a is None or abs(a - b) > (value_tolerance if f == 'value' else field_tolerance) for f, (a, b) in fields.items()):
             raise PageError(f'the oracle and the example {EXAMPLE} disagree on {key} in the worked week: {fields}')
         oracle_rows.append([row['label']] + [f'{_code(_number(a))} · {_code(_number(b))}' for a, b in fields.values()])
-    if [w[0] for w in want_rows] != [(r[dim],) for r in data['rows']] or any(abs(w[1] - r['value']) > value_tolerance for w, r in zip(want_rows, data['rows'])):
+    if [w[0] for w in want_rows] != [(r[dim],) for r in data['rows']]:
         raise PageError('the oracle\'s rows for the worked week are not the answer\'s rows')
+    # and the answer's own rows, field by field (the catch-up with main, item 5): its value, its share and the measures it reads
+    # beside each row, which the rows table above shows; a field the oracle computes and the answer does not carry fails the build
+    def answered(row, field):
+        return row[f'beside_{field}'] if f'beside_{field}' in row else row.get(field)
+    covered = []
+    for row, (key, value, other) in zip(data['rows'], want_rows):
+        for field, want_value in {'value': value, **other}.items():
+            got_value = answered(row, field)
+            if got_value is None or abs(got_value - want_value) > (value_tolerance if field == 'value' else field_tolerance):
+                raise PageError(f'the oracle\'s rows for the worked week are not the answer\'s rows: {field} of {key}, {got_value} and {want_value}')
+            if field not in covered:
+                covered.append(field)
+    if not set(f'beside_{n}' for n in beside) <= {f'beside_{f}' for f in covered} or 'share_pct' not in covered:
+        raise PageError(f'the oracle computes {covered}: the page says it is held to the answer\'s share and every measure beside it')
+    out['oracle.answer_fields'] = ', '.join(_code(f) + (f' to its {_code(f"beside_{f}")}' if f'beside_{f}' in data['rows'][0] else ' to its own')
+                                            for f in covered)
     out['oracle.rows'] = _table([mdl.dimensions[dim]['label'], *[f'{f} (example · oracle)' for f in fields]], oracle_rows)
     out['oracle.beside'] = ', '.join(_code(b) for b in example.get('beside', [])) or 'none'
     out['oracle.tolerance'] = (f'each figure within {_code(_number(value_tolerance))}' if value_tolerance == field_tolerance else
