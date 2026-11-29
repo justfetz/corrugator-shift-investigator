@@ -746,9 +746,15 @@ def test_every_value_is_a_bound_parameter_and_every_statement_has_a_limit():
 def test_the_receipt_reruns_and_names_the_records_behind_each_row(store):
     result = run(store, 'downtime_minutes', WEEK, group_by=['reason'], filters={'kind': 'Maintenance'})
     statements = result['trace']['sql'].split(';\n')
-    assert len(statements) == len(result['trace']['parameters']) == 2
+    # the rows and the total, then the measures read beside a ranking of the stop reasons by downtime minutes, each its own statement
+    # on the receipt (the defaults block's reason_ranking; round 3 of PR #186, item 1)
+    assert result['beside'] == ['stops', 'minutes_per_stop']
+    assert len(statements) == len(result['trace']['parameters']) == 2 + len(result['beside'])
     again = store._fetch(statements[0], result['trace']['parameters'][0])
     assert [r['value'] for r in again] == [r['value'] for r in result['rows']]
+    for i, name in enumerate(result['beside'], 2):
+        beside = {r['d0']: r['value'] for r in store._fetch(statements[i], result['trace']['parameters'][i])}
+        assert [row[f'beside_{name}'] for row in result['rows']] == [beside[row['reason']] for row in result['rows']], name
     for row in result['rows']:
         assert row['source_ids'] == sorted(row['source_ids']) and len(row['source_ids']) <= S.SOURCE_ID_CAP
         assert row['source_count'] >= len(row['source_ids'])
