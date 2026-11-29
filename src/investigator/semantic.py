@@ -937,6 +937,9 @@ def validate(query, store=None, mdl=None):
         raise SemanticError('each_shift puts each shift beside the total of all shifts: it is asked with no shift named and no split by shift')
     if each_shift and compare is not None:
         raise SemanticError('each_shift and compare=prev are asked one at a time')
+    if each_shift and mdl.measures[measure]['agg'] == 'priced':
+        # a priced measure's shifts must add to its total in whole dollars, as the money ledger splits them (#164): not yet here
+        raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a priced measure\'s shifts are on its money card')
     return SemanticQuery(measure=measure, group_by=by, filters=filters, window={'period': query.window['period'], 'anchor': query.window['anchor']},
                          compare=compare, order=order, limit=limit, shift=shift, share=share, each_shift=each_shift)
 

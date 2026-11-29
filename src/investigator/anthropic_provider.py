@@ -513,10 +513,15 @@ class AnthropicAnalyst:
 
     def read_question(self, system, user):
         """The read-back planner's one call (issue #172): the question, the page and the semantic model in, one JSON object of text
-        out, for the planner to check. Temperature 0 with thinking off, READ_MAX_TOKENS, and the round's call, time, byte and budget
-        limits of `_stream`; no tools, and nothing it returns runs before the planner has validated it."""
-        payload = {'model': self.model, 'max_tokens': READ_MAX_TOKENS, 'stream': True, 'system': system, 'temperature': 0,
-                   'thinking': {'type': 'disabled'}, 'messages': [{'role': 'user', 'content': json.dumps(user)}]}
+        out, for the planner to check. READ_MAX_TOKENS, and the round's call, time, byte and budget limits of `_stream`; no tools, and
+        nothing it returns runs before the planner has validated it. Temperature 0 where the model's thinking can be turned off (the
+        default model); a model whose thinking cannot (ANALYST_THINKING) keeps its thinking setting and the API's own temperature."""
+        thinking = dict(ANALYST_THINKING[self.model])
+        payload = {'model': self.model, 'max_tokens': READ_MAX_TOKENS, 'stream': True, 'system': system, 'thinking': thinking,
+                   'output_config': {'effort': 'low'},
+                   'messages': [{'role': 'user', 'content': json.dumps(user)}]}
+        if thinking == {'type': 'disabled'}:
+            payload['temperature'] = 0
         text, _ = self._stream(payload)
         return text
 

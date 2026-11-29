@@ -127,7 +127,8 @@ def test_two_replies_the_code_refuses_are_the_visitors_refusal_with_the_reason(s
 @pytest.mark.parametrize('reply, reason', [
     ({'query': {'measure': 'downtime_minutes', 'filters': {'kind': "Operator' OR 1=1; DROP TABLE stops"}}}, 'SQL'),
     ('SELECT reason, sum(seconds) / 60 FROM stops GROUP BY reason', 'one JSON object'),
-    ({'refuse': 'The records hold 12 carriers, none named.'}, 'holds a digit'),
+    ({'refuse': 'The records hold 12 carriers, none named.'}, 'holds a number'),
+    ({'refuse': 'The records hold twelve carriers, none named.'}, 'holds a number'),
     ({'query': query()['query'], 'refuse': 'or not'}, 'exactly one of'),
     ({'query': {**query()['query'], 'sql': 'select 1'}}, 'only these fields'),
     ({'clarify': {'question': 'By minutes or by stops?', 'readings': [query()['query']]}}, 'two or three'),
@@ -240,8 +241,14 @@ def test_the_server_reaches_the_planner_only_on_a_refusal_with_its_own_key(store
     assert Workbench(store=store).readback is None, 'no server key, no planner: a visitor key never reaches it'
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
     app = Workbench(store=store)
-    double = ScriptedTestDouble(query(), {'clarify': {'question': 'By minutes or by stops?', 'readings': [query()['query'], {**query()['query'], 'measure': 'stops'}]}})
-    app.readback.client = double
+    readings = [query(window=None)['query'], {**query(window=None)['query'], 'measure': 'stops'}]
+    locks = []
+
+    def watched(system, user):   # the double checks no server lock is held while the "model" reads
+        locks.append((app.lock.locked(), app.read_lock.locked()))
+        return double(system, user)
+    double = ScriptedTestDouble(query(), {'clarify': {'question': 'By minutes or by stops?', 'readings': readings}})
+    app.readback.client = watched
     assert app.question_url('day=2026-09-14&shift=2&q=Show+speed+to+target') == '/corr/1/day/2026-09-14/shift/2?measure=fpm' and not double.prompts
     seen = {}
     target = app.question_url('day=2026-09-14&shift=2&q=' + REFUSED.replace(' ', '+'), seen)
@@ -250,6 +257,7 @@ def test_the_server_reaches_the_planner_only_on_a_refusal_with_its_own_key(store
     with pytest.raises(Clarify) as clarify:
         app.question_url('day=2026-09-14&shift=2&q=' + NO_WINDOW.replace(' ', '+'))
     assert str(clarify.value) == 'By minutes or by stops?' and len(clarify.value.readings) == 2
+    assert locks == [(False, False), (False, False)], 'no lock is held during a model call'
 
 
 def test_each_shift_is_a_query_field_with_its_own_statement_and_address(store):
@@ -271,3 +279,110 @@ def test_each_shift_is_a_query_field_with_its_own_statement_and_address(store):
         resolve_url('/corr/1/week/2026-09-07?measure=semantic&m=stops&each=crew', store)
     with pytest.raises(ValueError, match='default=window'):
         resolve_url('/corr/1/week/2026-09-07?measure=semantic&m=stops&default=shift', store)
+
+
+@pytest.mark.parametrize('question, reply, reason', [
+    (NO_WINDOW, query(group_by=['place'], window='ytd'), 'the question names no window: window is null'),
+    (NO_WINDOW + ' last month', query(group_by=['place'], window=None), 'the question names a window, "last month"'),
+    (NO_WINDOW + ' on shift 1', query(group_by=['place'], window=None, shift=None), 'the question names shift one: shift is 1'),
+])
+def test_the_questions_own_words_decide_the_window_and_the_shift(store, question, reply, reason):
+    """The reviewer's check of 9057e1c, gap 2: a window where none was said, none where one was, or all shifts where one was named
+    goes back to the model with the reason; the default is the code's, applied only when the question names no window."""
+    double = ScriptedTestDouble(reply, reply)
+    reading = readback.ReadBack(store, client=double).read(question, PAGE)
+    assert reading['kind'] == 'refused' and reason in reading['reason'] and double.prompts[1][1]['your_previous_reply_was_refused_because'].startswith(reason)
+
+
+def test_the_prompt_reads_the_planners_no_window_rule_not_the_examples(store):
+    """Gap 2: the examples' no-window rule (the year to date) is not sent, and an example whose words name no window is shown with
+    window null, as a reader of it writes."""
+    double = ScriptedTestDouble(query())
+    readback.ReadBack(store, client=double).read(REFUSED, PAGE)
+    system, user = double.prompts[0]
+    brief = json.loads(system.split('The semantic model:\n', 1)[1])
+    assert 'no_window' not in [r['id'] for r in brief['rules']] and 'no_window_planner' in [r['id'] for r in brief['rules']]
+    windowless = [e for e in user['examples'] if not readback.window_words(e['question'], semantic.model())]
+    assert windowless and all(e['query']['window'] is None for e in windowless)
+
+
+def test_default_window_marks_a_week_only_and_each_shift_never_prices(store):
+    """Gaps 3 and 4: default=window on a year to date is refused; each_shift on a priced measure is refused (its shifts must add to
+    the total in whole dollars, which the money ledger does), and the planner's default leaves the breakout out for dollars."""
+    with pytest.raises(ValueError, match='default=window marks'):
+        resolve_url('/corr/1/day/2026-09-14?measure=semantic&m=stops&window=ytd&default=window', store)
+    with pytest.raises(semantic.SemanticError, match='priced'):
+        semantic.validate({'measure': 'downtime_usd', 'window': {'period': 'week', 'anchor': '2026-09-07'}, 'each_shift': True}, store)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble({'query': {'measure': 'downtime_usd', 'window': None}})).read(NO_WINDOW, PAGE)
+    assert reading['kind'] == 'query' and reading['defaults'] == ['window'] and 'each=shift' not in reading['url'] and 'default=window' in reading['url']
+
+
+def test_the_visitors_rates_go_with_the_reading(store):
+    """Gap 5: a page priced at the visitor's rates keeps them in the reading's address, as any question's does."""
+    from investigator.cost_model import parse_rates
+    priced = Context('2026-09-14', 2, scope='shift', period='day', rates=parse_rates('paper:55,margin:40'))
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(query())).read(REFUSED, priced)
+    assert 'rates=' in reading['url'] and reading['context'].rates == priced.rates
+
+
+def test_a_model_whose_thinking_cannot_be_turned_off_keeps_its_setting(tmp_path):
+    """Gap 8: the planner's call takes the model's own thinking setting (ANALYST_THINKING); temperature 0 where thinking is off."""
+    from investigator.anthropic_provider import ANALYST_THINKING, AnthropicAnalyst
+    from investigator.openai_provider import Budget
+    for model, thinking in ANALYST_THINKING.items():
+        sent = []
+
+        def transport_test_double(payload, key, timeout):
+            sent.append(payload)
+            return 200, iter([{'type': 'message_start', 'message': {'usage': {'input_tokens': 1, 'output_tokens': 0}}},
+                              {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': '{}'}},
+                              {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 1}}])
+        AnthropicAnalyst('sk-ant-' + 'x' * 40, Budget(tmp_path / f'{model}.sqlite3'), send=transport_test_double, model=model).read_question('s', {})
+        assert sent[0]['thinking'] == thinking and (sent[0].get('temperature') == 0) == (thinking == {'type': 'disabled'}), model
+
+
+def test_clarifying_readings_say_their_window_and_defaults(store):
+    """Gap 10: two readings that differ only in their window read differently, and a defaulted one says so."""
+    readings = [query()['query'], {**query()['query'], 'window': 'last_week'}]
+    planner = readback.ReadBack(store)
+    words = [planner.query_of(r, 'top operator downtime ytd', PAGE, confirmed=True)['read_as'] for r in readings]
+    assert words[0] != words[1] and 'Year to date' in words[0] and 'Week 2026-09-07 to 2026-09-11' in words[1], words
+    defaulted = planner.query_of(query(group_by=['place'], window=None)['query'], NO_WINDOW, PAGE)['read_as']
+    assert 'the question names no window: the week before' in defaulted and 'each shift beside the total' in defaulted, defaulted
+
+
+def test_an_example_a_single_query_cannot_carry_never_short_circuits(store):
+    """Gap 11: an example ranked by another measure (rank_by) is never a confirmed reading, and a confirmed plan that does not hold on
+    the page falls through to the planner instead of answering."""
+    listed = examples.load(mdl=semantic.model())
+    ranked = [e for e in listed if 'rank_by' in (e.get('plan') or {})]
+    assert ranked, 'the verified examples hold one ranked by another measure'
+    owned = [{**e, 'reviewed_by': 'owner'} for e in ranked]
+    assert readback.confirmed(owned) == []
+
+
+def test_q_answers_a_clarifying_question_with_its_readings_and_no_number(store, monkeypatch):
+    """Gap 15: over HTTP, /q's 400 for a clarifying question carries the readings, each an address, and no figure."""
+    import threading
+    import urllib.error
+    import urllib.request
+    from urllib.parse import quote
+    from investigator.server import make_server
+    monkeypatch.setenv('READBACK_PLANNER', '1')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
+    server = make_server(0, store=store)
+    readings = [query(group_by=['place'], window=None)['query'], {**query(group_by=['place'], window=None)['query'], 'measure': 'stops'}]
+    server.app.readback.client = ScriptedTestDouble({'clarify': {'question': 'By minutes or by stops?', 'readings': readings}})
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f'http://127.0.0.1:{server.server_address[1]}/q?day=2026-09-14&shift=2&q=' + quote(NO_WINDOW)
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(url, timeout=30)
+        body = json.loads(error.value.read())
+    finally:
+        server.shutdown()
+        server.app.close()
+    assert error.value.code == 400 and body['error'] == 'By minutes or by stops?'
+    assert [r['url'].split('?')[0] for r in body['readings']] == ['/corr/1/week/2026-09-07'] * 2
+    assert all(r['url'].endswith('each=shift&default=window') and r['read_as'] for r in body['readings'])

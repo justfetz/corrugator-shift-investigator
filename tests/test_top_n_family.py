@@ -86,7 +86,7 @@ def family():
             for window in WINDOWS:
                 for n in (NS if says_n else (None,)):
                     text = phrasing.format(n=f'{n} ' if n else '', words=words, window=window).replace('?', '')
-                    text = text + (' on shift 1' if shift else '') + ('?' if '?' in phrasing else '')
+                    text = text.strip() + (' on shift 1' if shift else '') + ('?' if '?' in phrasing else '')
                     out.append((re.sub(r'\s+', ' ', text).strip(), key, window, n or 5, shift))
     return out
 
@@ -132,17 +132,16 @@ def test_offline_every_ranking_answered_is_the_hand_written_query(store, scope, 
             counts['answered as another card'] += 1
             others.append(question)
             continue
-        if args['filters'] != filters or args['shift'] != shift or args['limit'] != n:
-            counts['ranked, read otherwise'] += 1
-            continue
         from investigator.urls import canonical_url
         _, data, got = rows_of(store, canonical_url(request, asked, machine_id=store.machine_id))
-        if not same_rows(got, oracle(store, (data['window']['start'], data['window']['end']), filters, shift, n)):
-            wrong.append(question)
+        dates = WINDOWS[window][1]   # the dates the question names, never the answer's own: a misread window is wrong
+        if args['filters'] != filters or args['shift'] != shift or args['limit'] != n \
+                or (data['window']['start'], data['window']['end']) != dates or not same_rows(got, oracle(store, dates, filters, shift, n)):
+            wrong.append(question)   # the ranking answered, read otherwise or with other rows: a confident wrong answer
         counts['ranked as asked, the oracle\'s rows'] += 1
     with capsys.disabled():
         print(f'\ntop N family offline, page scope {scope}: ' + ', '.join(f'{k} {v}' for k, v in sorted(counts.items())))
-        print('  refused, e.g.: ' + '; '.join(refused[:3]) + '\n  another card, e.g.: ' + '; '.join(others[:3]))
+        print('  refused: ' + '; '.join(refused) + '\n  another card: ' + '; '.join(others))
     assert not wrong, wrong[:5]
     assert sum(counts.values()) == len(family())
 

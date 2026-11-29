@@ -24,6 +24,12 @@ DAY = '2026-09-14'
 WEEK = {'period': 'week', 'anchor': DAY}
 
 
+
+def headline(result):
+    """The card's headline: its first section after the Read as line, which leads every semantic answer (issue #172)."""
+    return next(s for s in result['sections'] if not s.startswith('Read as: '))
+
+
 @pytest.fixture(scope='module')
 def store():
     return default_store()
@@ -67,6 +73,7 @@ def answer(store, question, scope='shift', shift=2, period='day', day=DAY):
     ('Minutes per stop at the slitter this week', 'minutes_per_stop', [], {'place': 'Slitter/scorer'}, None),
     ('top 3 stop reasons by downtime this week', 'downtime_minutes', ['reason'], {}, 'most'),
 ])
+
 def test_a_question_reads_into_the_models_terms(store, question, measure, group_by, filters, rank):
     r = reading(store, question)
     assert r.complete, (question, r.refusal, r.unused)
@@ -130,7 +137,7 @@ def test_a_share_leads_with_the_values_own_row_beyond_the_limit_and_without_reco
         head = result['sections'][1]
         assert head.startswith(f'{label} was ') and f'(query 1 · row {data["share_row"]})' in head and row['label'] == label, head
         assert f'share={label.replace(" ", "+")}' in canonical_url(request, asked)
-    assert '0.00% of the stops this week: **0 stops**' in answer(store, 'What percent of stops were at the steam system this week?')[2]['sections'][0]
+    assert '0.00% of the stops this week: **0 stops**' in headline(answer(store, 'What percent of stops were at the steam system this week?')[2])
 
 
 @pytest.mark.parametrize('question, why', [
@@ -298,7 +305,7 @@ def test_the_read_as_line_is_the_same_for_the_question_and_its_address(store):
             analysis.close()
         read_as = [s for s in result['sections'] if s.startswith('Read as: ')]
         assert read_as and read_as == [s for s in again['sections'] if s.startswith('Read as: ')], question
-        assert result['sections'][0] == again['sections'][0], question
+        assert headline(result) == headline(again), question   # the headline, after the Read as line
 
 
 def test_a_tie_names_every_winner_and_a_fewest_counts_the_values_with_no_records(store):
@@ -335,7 +342,7 @@ def test_planned_maintenance_and_external_downtime_never_lead_a_ranking_of_stops
             assert sorted(re.match(r'^- (.+?): \*\*', b)[1] for b in sections[at + 1:at + 1 + len(apart)]) == apart, sections[at:at + 4]
     # the wording the review caught fails the runner: "the unplanned" leaves out a power outage it never names
     request, asked, result = answer(store, 'Least common stop reason this week')
-    head = result['sections'][0]
+    head = headline(result)
     false = re.sub(r' this week, leaving out [^:]+:', ' of the unplanned stop reasons this week:', head)
     assert false != head and any('Power outage' in f for f in ranked_failures([false], result['trace'])), false
 
@@ -391,7 +398,7 @@ def test_a_moved_window_keeps_its_own_words_on_the_card_and_its_dates_in_the_rea
     assert ' last week: **' in result['sections'][1], result['sections'][1]
     assert 'Week 2026-09-07 to 2026-09-11 (Mon-Fri)' in next(s for s in result['sections'] if s.startswith('Read as: '))
     request, asked, result = answer(store, 'Setups by day last month')
-    assert result['sections'][0].startswith('Setups last month: **')
+    assert headline(result).startswith('Setups last month: **')
     assert 'August 2026 (2026-08-01 to 2026-08-31)' in next(s for s in result['sections'] if s.startswith('Read as: '))
     r = reading(store, 'Worst shift last week')
     assert r.suggestions and all(s.endswith('last week') for s in r.suggestions), r.suggestions
@@ -804,7 +811,7 @@ def test_every_generated_answer_reads_as_it_was_asked_on_the_card(store):
         read_as = next(s for s in result['sections'] if s.startswith('Read as: '))
         assert not read_as_failures(store, question, data, read_as, request.get('lead') or {}), (question, read_as,
                                                                                                 read_as_failures(store, question, data, read_as, {}))
-        head = result['sections'][0]
+        head = headline(result)   # the Read as line leads (issue #172): the headline follows it
         noun = re.sub(r'\s*\(.*\)$', '', data['label']).lower()
         shared = request['plan'][0]['arguments'].get('share') is not None or (request.get('lead') or {}).get('shares')
         assert noun in head.lower() or shared, (question, head)
@@ -869,7 +876,7 @@ def test_the_runner_fails_the_selected_shifts_breakdown_a_tie_named_alone_and_a_
     rows, trace = result['trace'][0]['data']['rows'], result['trace']
     power = next(i for i, r in enumerate(rows) if r['label'] == 'Power')
     wrong = f'Power had the fewest stops this week: **1 stop** (query 1 · row {power})'
-    assert not ranked_failures([result['sections'][0]], trace) and 'is named the fewest' in ranked_failures([wrong], trace)[0]
+    assert not ranked_failures([headline(result)], trace) and 'is named the fewest' in ranked_failures([wrong], trace)[0]
     assert named_per('How many sheets per order this week?') == r'\bsheets(?: per |/)order\b'
     assert named_per('Setups per day this week') == r'\bsetups(?: per |/)(?:production )?day\b'
 

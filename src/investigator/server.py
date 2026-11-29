@@ -242,11 +242,16 @@ class Workbench:
         call = anthropic_client(os.environ['ANTHROPIC_API_KEY'], Budget(Path(self.guards.ledger)), self.anthropic_model)
 
         def client(system, user):
+            # a reading takes a live slot as a live round does, without waiting: when both are busy the offline refusal stands
+            if not self.live_slots.acquire(blocking=False):
+                raise ProviderError('The live model is busy; the offline answer stands')
             try:
                 self.daily_round()   # each reading is a model round against the day's cap, counted before the call
+                return call(system, user)
             except DemoLimit as exc:
                 raise ProviderError(str(exc)) from None
-            return call(system, user)
+            finally:
+                self.live_slots.release()
         return ReadBack(self.store, client=client, model_name=self.anthropic_model)
 
     @staticmethod
@@ -343,7 +348,7 @@ class Workbench:
             result['mode'] + '. No email delivery.',
             *result['sections'], result['limitations']])
 
-    def question_url(self, query, seen=None):
+    def question_url(self, query, seen=None, ip=None):
         """`/q?day=&shift=&scope=&period=&corrupt=&q=&after=`: the same validation as /api/ask for an
         offline question, then the canonical URL the question resolves to (the redirect target). `seen`, when
         given, is filled with what the question log keeps (the text, the rail's scope, whether the scope moved),
@@ -380,11 +385,11 @@ class Workbench:
         # The refusals of the offline router, verbatim; the scope is the question's own when it names one (issue #105)
         try:
             request, context = route(question, context, self.store.production_days, self.store)
-        except ValueError:
+        except ValueError as refused:
             if self.readback is None:
                 raise
             # the read-back planner (issue #172): reached only on a refusal, with no lock held while the model reads
-            return self._read_back(question, context, corrupt, seen)
+            return self._read_back(question, context, corrupt, seen, ip, refused)
         seen['moved'] = bool(getattr(context, 'read', None))
         # Follow-ups share the production day: a prior view of another day (the conversation before the question
         # moved to last week, or a view that did) is not this question's context, as a changed control starts afresh.
@@ -392,13 +397,20 @@ class Workbench:
         after = [prior for prior in after if (URL_PATH.match(urlsplit(prior).path) or {'date': context.production_day})['date'] == context.production_day]
         return canonical_url(request, context, corrupt == '1', self.store.machine_id, after)
 
-    def _read_back(self, question, context, corrupt, seen):
+    def _read_back(self, question, context, corrupt, seen, ip, refused):
         """The planner's reading of a refused question: its address (a semantic query, answered offline there), or a refusal that
-        names the reason, or a clarifying question whose candidate readings are addresses (`Clarify.readings`), with no number."""
+        names the reason, or a clarifying question whose candidate readings are addresses (`Clarify.readings`), with no number. A
+        visitor over the per-IP round limit keeps the offline refusal: the planner spends rounds as the analyst does."""
+        if ip is not None:
+            try:
+                self.client_round(ip)
+            except DemoLimit:
+                raise refused from None
         reading = self.readback.read(question, context)
         seen['planner'] = {'kind': reading['kind'], 'calls': reading.get('calls', 0), 'cached': reading.get('cached', False)}
         if reading['kind'] in ('query', 'example', 'offline'):
-            seen['moved'] = True
+            moved = reading['context']
+            seen['moved'] = (moved.production_day, moved.period, moved.scope) != (context.production_day, context.period, context.scope)
             return canonical_url(reading['request'], reading['context'], corrupt == '1', self.store.machine_id)
         if reading['kind'] == 'clarify':
             raise Clarify(reading['question'], reading['readings'])
@@ -922,7 +934,7 @@ def make_server(port=8765, public=None, host=None, guards=None, store=None):
                 line, session = log_ids(self.headers)
                 started, seen = time.perf_counter(), {}
                 try:
-                    target = app.question_url(url.query, seen)
+                    target = app.question_url(url.query, seen, self._client_ip())
                 except (ValueError, UnicodeError, TypeError, KeyError) as exc:
                     self._log_later(app.qlog.question, line, session, seen, refusal=str(exc), ms=round((time.perf_counter()-started)*1000, 1))
                     # a clarifying question carries its candidate readings, each an address (issue #172); the page's buttons are PR 2

@@ -876,6 +876,7 @@ def local_server():
         from investigator.server import make_server
         server = make_server(0, store=golden_store())
         server.app.request_limit = 1_000_000   # the harness is not a visitor: the per-minute window is for people
+        server.app.readback = None   # the read-back planner (issue #172) is a model: the golden set's URL path never reaches one
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         _SERVER['server'], _SERVER['thread'] = server, thread

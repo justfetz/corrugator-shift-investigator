@@ -48,7 +48,6 @@ REPLY_KINDS = ('query', 'clarify', 'refuse')
 # SQL in a reply: a statement keyword and its object, or a statement separator. The model writes plans, never SQL.
 SQL = re.compile(r'\b(?:select|insert|update|delete|drop|create|alter|attach|copy|pragma|with)\b[^"]*\b(?:from|into|table|database|as)\b|;',
                  re.I)
-DIGIT = re.compile(r'\d')     # a refusal or a clarifying question carries no figure: the code computes every one
 DEFAULT_RULE = 'no_window_planner'
 
 INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
@@ -82,8 +81,8 @@ def confirmed(examples):
     words when the example is `reviewed_by: owner`, and each rewording reviewed by the owner."""
     out = []
     for example in examples:
-        if example.get('refusal') or 'measure' not in (example.get('plan') or {}):
-            continue
+        if example.get('refusal') or 'measure' not in (example.get('plan') or {}) or 'rank_by' in example['plan']:
+            continue   # a single semantic query carries it: rows ranked by another measure (rank_by) or joined plans do not
         if example.get('reviewed_by') == 'owner':
             out.append((normalize(example['question']), example, example['plan'].get('window')))
         for wording in example.get('rewordings', []):
@@ -126,7 +125,9 @@ def model_brief(mdl, store):
             entry['values'] = [semantic._plain(v) for v in values[:VALUES_SHOWN]]
         dimensions.append(entry)
     windows = [{'name': w['name'], 'label': w['label']} for w in mdl.spec['defaults']['relative_windows']]
-    rules = [{'id': r['id'], 'rule': r['rule'], 'ruled_by': r['ruled_by'], 'ruled_on': r['ruled_on']} for r in mdl.spec['defaults']['rules']]
+    # the examples' no-window rule (the year to date, his SLT windows) is not the planner's: the owner's 28 Nov ruling is (no_window_planner)
+    rules = [{'id': r['id'], 'rule': r['rule'], 'ruled_by': r['ruled_by'], 'ruled_on': r['ruled_on'], **({'scope': r['scope']} if r.get('scope') else {})}
+             for r in mdl.spec['defaults']['rules'] if r['id'] != 'no_window']
     return {'measures': measures, 'dimensions': dimensions, 'relative_windows': windows, 'rules': rules}
 
 
@@ -137,9 +138,13 @@ def prompt(question, context, store, mdl, examples, retry=None):
     page = {'production_day': context.production_day, 'selected_shift': context.shift,
             'scope': 'the selected shift' if getattr(context, 'scope', 'shift') == 'shift' else 'all three shifts',
             'window_control': {'day': 'Day', 'week': 'Week', 'month': 'Month', 'fiscal': '4-4-5 period'}[getattr(context, 'period', 'day')]}
-    user = {'question': question, 'page': page,
-            'examples': [{'question': e['question'], 'definition': e.get('definition'), 'query': e['plan'], 'beside': e.get('beside', [])}
-                         for e in nearest(question, examples)]}
+    shown = []
+    for e in nearest(question, examples):
+        plan = dict(e['plan'])
+        if not window_words(e['question'], mdl):
+            plan['window'] = None   # the owner's words name no window: a reader writes null, and the code applies the default
+        shown.append({'question': e['question'], 'definition': e.get('definition'), 'query': plan, 'beside': e.get('beside', [])})
+    user = {'question': question, 'page': page, 'examples': shown}
     if retry:
         user['your_previous_reply_was_refused_because'] = retry
     if len((system + json.dumps(user)).encode()) > MAX_PROMPT_BYTES:
@@ -163,11 +168,29 @@ def _reply(text):
 
 
 def _text(value, what):
+    """A refusal or a clarifying question, shown word for word: no figure, as a digit or as a number word (the docs' own rule,
+    docsite.TYPED_NUMBER: "twelve", "half", "thousands"; "one" as an article and "first" as an order pass)."""
+    from .docsite import TYPED_NUMBER
     if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT:
         raise Unread(f'{what} is one sentence of at most {MAX_TEXT} characters')
-    if DIGIT.search(value):
-        raise Unread(f'{what} holds a digit: write no figure, the code computes every number')
+    if TYPED_NUMBER.search(value):
+        raise Unread(f'{what} holds a number: write no figure, the code computes every number')
     return value.strip()
+
+
+def window_words(question, mdl):
+    """The window words a question says (a relative window, the selected window in words, a month or a 4-4-5 period by name, the
+    year or a period to date), or None when it names none."""
+    from . import semantic_parse
+    lower = agent.correct_typos(agent.read_shorthand(str(question).lower()))
+    relative = agent.relative_window(lower)
+    if relative:
+        return relative[0]
+    said = agent.windows_said(lower)
+    if said:
+        return said[0][2]
+    to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(r"\b(?:week|month|period|quarter)\s+to\s+date\b|\b[wmpq]td\b", lower)
+    return to_date[0].strip() if to_date else None
 
 
 class ReadBack:
@@ -255,21 +278,32 @@ class ReadBack:
             raise Unread('the readings of a clarifying question are different queries')
         return {'kind': 'clarify', 'question': asked, 'readings': readings}
 
-    def query_of(self, query, question, context):
+    def query_of(self, query, question, context, confirmed=False):
         """One query of a reply, checked and placed: the semantic request, the context its address is in, the address itself
-        (which must resolve back to the same query), the Read as words of the defaults it applied and a short reading."""
+        (which must resolve back to the same query), the Read as words of the defaults it applied and a short reading. The
+        question's own words decide the window and the shift (the owner's rulings): a window said is written, none said is null;
+        one shift named is that shift, "this shift" or "my shift" the page's, none named all shifts. `confirmed`: the plan is a
+        confirmed example's, whose window the owner set (the examples keep his SLT windows, comment 7241333050)."""
         from .urls import canonical_url, resolve_url
         if not isinstance(query, dict) or not set(query) <= set(QUERY_FIELDS) or 'measure' not in query:
             raise Unread(f'a query is an object with a measure and only these fields: {", ".join(QUERY_FIELDS)}')
         query = dict(query)
         day, defaults = context.production_day, []
         shift = query.get('shift')
-        if shift is not None:
-            lower = agent.read_shorthand(str(question).lower())
-            own = re.search(r"\b(?:this|my|our)\s+shift\b", lower) is not None
-            if shift not in agent.named_shifts(lower) and not (own and shift == context.shift):
-                raise Unread('the question names no shift, so it reads all shifts: shift is null' if not own else
-                             f'"this shift" is the selected shift, shift {"one two three".split()[context.shift - 1]}')
+        lower = agent.read_shorthand(str(question).lower())
+        own = re.search(r"\b(?:this|my|our)\s+shift\b", lower) is not None
+        named = agent.named_shifts(lower)
+        if shift is not None and shift not in named and not (own and shift == context.shift):
+            raise Unread('the question names no shift, so it reads all shifts: shift is null' if not own else
+                         f'"this shift" is the selected shift, shift {"one two three".split()[context.shift - 1]}')
+        if shift is None and (len(named) == 1 or (own and not named)):
+            which = named[0] if named else context.shift
+            raise Unread(f'the question names shift {"one two three".split()[which - 1]}: shift is {which}')
+        said = window_words(question, self.mdl)
+        if not confirmed and query.get('window') is None and said:
+            raise Unread(f'the question names a window, "{said}": write it as the window')
+        if not confirmed and query.get('window') is not None and not said:
+            raise Unread('the question names no window: window is null, and the code applies the plant\'s default')
         window = query.get('window')
         if window is None:
             if getattr(context, 'period', 'day') != 'day':
@@ -282,8 +316,14 @@ class ReadBack:
                 window, _ = semantic.relative_window(window, day, self.mdl)
             except (ValueError, KeyError) as exc:
                 raise Unread(f'window {window!r} is not a relative window of the model: {exc}') from None
+        try:
+            priced = self.mdl.measures[semantic.resolve_measure(query['measure'], self.mdl)]['agg'] == 'priced'
+        except semantic.SemanticError as exc:
+            raise Unread(str(exc)) from None
+        # each shift beside the total, as the default asks; not for dollars yet, whose shifts must add to the total in whole dollars
+        # the way the money ledger splits them (#164), which a later change brings
         each_shift = 'window' in defaults and shift is None and 'shift' not in (query.get('group_by') or []) \
-            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None
+            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None and not priced
         arguments = {**query, 'window': window, 'shift': shift}
         if each_shift:
             arguments['each_shift'] = True
@@ -310,7 +350,12 @@ class ReadBack:
         if back['request']['plan'][0]['arguments'] != valid.to_arguments():
             raise Unread('the reading\'s address does not replay the same query')
         from .examples import describe
-        return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': describe(valid.to_arguments(), self.mdl)}
+        words = describe(valid.to_arguments(), self.mdl) + ' · ' + semantic.window_of(self.store, valid.window, self.mdl)['label']
+        if 'window' in defaults:
+            words += ' (the question names no window: the week before, the plant\'s default)'
+        if valid.each_shift:
+            words += ' · each shift beside the total'
+        return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': words}
 
     def default_window(self, day):
         """The owner's no-window default on the page's day: the previous Monday-to-Friday week (the model's rule names it)."""
@@ -328,24 +373,25 @@ class ReadBack:
         window = valid.window
         scope = 'day' if valid.shift is None else 'shift'
         shift = valid.shift or context.shift
+        rates = dict(getattr(context, 'rates', None) or {})   # the visitor's rates go with the reading, as with any question
         period, day = getattr(context, 'period', 'day'), context.production_day
         if window['period'] in (semantic.YTD, *semantic.TO_DATE):
             if window['anchor'] != day:
                 raise Unread('a window to date ends on the page\'s day: anchor it there')
-            moved = agent.Context(day, shift, scope=scope, period=period)
+            moved = agent.Context(day, shift, scope=scope, period=period, rates=rates)
             return moved, valid
         _, _, start, end = parse_window(window)
         if window['period'] == period and start <= date.fromisoformat(day) <= end:
-            return agent.Context(day, shift, scope=scope, period=period), semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': day}}, self.store, self.mdl)
+            return agent.Context(day, shift, scope=scope, period=period, rates=rates), semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': day}}, self.store, self.mdl)
         held = [d for d in self.store.production_days if start.isoformat() <= d <= end.isoformat()]
         if not held:
             raise Unread(f'the window {start.isoformat()} to {end.isoformat()} holds no production day of the records')
         if window['period'] != period and start <= date.fromisoformat(day) <= end:
             anchor = day   # "this week" under Day: the page stays, the window is the one that holds its day
-            moved = agent.Context(day, shift, scope=scope, period=period)
+            moved = agent.Context(day, shift, scope=scope, period=period, rates=rates)
         else:
             anchor = window['anchor'] if window['anchor'] in held else held[-1]   # "last week" is anchored on its Monday, as the router does
-            moved = agent.Context(anchor, shift, scope=scope, period=window['period'])
+            moved = agent.Context(anchor, shift, scope=scope, period=window['period'], rates=rates)
         return moved, semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': anchor}}, self.store, self.mdl)
 
     def example_for(self, question, context):
@@ -356,8 +402,11 @@ class ReadBack:
         for said, example, window in confirmed(self.examples):
             if said != words:
                 continue
-            (query,), _ = queries(example, context.production_day, window, self.mdl)
-            read = self.query_of({k: v for k, v in query.items() if k in QUERY_FIELDS}, question, context)
+            try:
+                (query,), _ = queries(example, context.production_day, window, self.mdl)
+                read = self.query_of({k: v for k, v in query.items() if k in QUERY_FIELDS}, question, context, confirmed=True)
+            except (Unread, ValueError):
+                return None   # the example's plan does not hold on this page: the planner reads the question instead
             return {'kind': 'example', 'example': example['id'], **read, 'calls': 0, 'cached': False}
         return None
 
