@@ -98,19 +98,23 @@ A ranking of stop reasons by downtime minutes reads more measures beside each ro
 
 {{beside.plan}}
 
-The order is the reason's own, not the value's, and the limit is the most rows one request lists, {{beside.limit}}, so every reason of the split comes back whatever its rank, and each ranked row finds its value. `run` matches each row of a beside statement to the ranked row of the same reason (its column {{beside.key}}) and puts its `value` beside it, as the row's {{beside.columns}}. A ranked reason always has stops under the filter, so it always finds its row; were one missing, a count would read none recorded and a ratio no value. And `run` refuses the answer when the split has more reasons than one request lists.
+The order is the reason's own, not the value's, and the limit is the most rows one request lists, {{beside.limit}}: {{beside.cap}} `run` matches each row of a beside statement to the ranked row of the same reason (its column {{beside.key}}) and puts its `value` beside it, as the row's {{beside.columns}}. {{beside.found}}
 
 {{beside.statements}}
 
-Each is the compiler's rows statement for its own plan, so it carries more than `run` reads from it, {{beside.carried}}: `run` reads only {{beside.key}} and `value`.
+Each is the compiler's rows statement for its own plan, so it carries more columns than `run` reads from it: {{beside.carried}}. `run` reads only {{beside.key}} and `value`.
 
-Beside them, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table that never calls the compiler, written from the example's definition, {{example.definition}}. `q` runs one query on the store and returns its rows, and `a` and `b` are the window's first and last days. The test compares the oracle with the example on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
+#### The same rows written by hand
+
+Beside the compiler's statements, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table that never calls the compiler, written from the example's definition, {{example.definition}}. `q` runs one query on the store and returns its rows, and `a` and `b` are the window's first and last days. The test compares the oracle with the example on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
 
 {{oracle}}
 
 {{oracle.rows}}
 
 The example's side is its answer through the compiler (`examples.run_example`): its value is the rows statement above, and its stops and minutes per stop come from more semantic queries over the same split, one per measure it reads beside. The pairs can differ in the last digits: the compiler divides each stop's seconds before summing, the oracle divides the sum, and the test's tolerance covers that. The build also holds the oracle to the worked answer's own rows, with the same tolerances, field by field: {{oracle.answer_fields}}. Those are the rows statement's value and share and the beside statements' values, the columns of [the rows](#the-rows-that-come-back-and-their-receipt) below.
+
+#### Why every value is bound, and what the answer ran
 
 Each value the plan carries, the window's dates, the filter's value and the limit, is a bound parameter (`?`), never pasted into the SQL text:
 
@@ -220,7 +224,7 @@ The worked question is the example {{example.id}}:
 
 {{example.plan}}
 
-Its oracle, {{oracle.name}}, is shown [beside the compiled statements](#the-compiled-statements-and-their-bound-values). Besides the plan's own measure, the example reads {{oracle.beside}} beside each row (the owner's rule for ranking stop reasons), each as a semantic query of its own over the same split, and the oracle computes them too: its `stops` is matched to the example's stops (each reason's `source_count` above), its `minutes_per_stop` to the example's minutes per stop.
+Its oracle, {{oracle.name}}, is shown [beside the compiled statements](#the-compiled-statements-and-their-bound-values). Besides the plan's own measure, the example reads {{oracle.beside}} beside each row (the owner's rule for ranking stop reasons), each as a semantic query of its own over the same split, and the oracle computes them too: its `stops` is matched to the example's stops, its `minutes_per_stop` to the example's minutes per stop, and both to the answer's own (the columns of [the rows](#the-rows-that-come-back-and-their-receipt) that hold each row's {{beside.columns}}).
 
 The example names its window by name (the semantic model's `relative_windows`, each a `{period, anchor}` window of the page's day), not as the plan's object. The test runs it in the example's own window and each alternate, the windows the owner's rule for a question that names none (`no_window` in the model's `defaults`) puts beside it ({{oracle.windows}}), on each of the pages {{oracle.anchors}}, so a definition that holds in one window and not another fails. {{oracle.stand_in}}
 

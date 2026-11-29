@@ -257,11 +257,13 @@ def test_the_limit_bound_is_the_plans_and_any_other_fails_the_build(page, store,
     extra = semantic.apart_slack(semantic.model(), valid)
     assert extra > 0, 'a ranking of stop reasons reads the values it sets apart beyond its limit'
     text = text_of(page)
-    assert f"{limit + extra}the plan's limit, {limit}, and the {extra} rows set apart beyond it" in text
-    assert f"The rows statement binds {limit + extra} where the plan's limit is {limit}: a ranking of stops reads the {extra} values" in text
+    assert f"{limit + extra}the plan's limit, {limit}, and room for the {extra} values set apart" in text
+    assert (f"The rows statement binds {limit + extra} where the plan's limit is {limit}: the plan's limit and room for the {extra} values "
+            "a ranking of stops sets apart") in text
+    assert 'The LIMIT is only a count of rows' in text and 'keeps the first' in text, 'what the LIMIT does and what run then drops'
     assert "The rows statement's last bound value is the plan's limit" not in text
     for reason in ('Planned maintenance', 'Power outage'):
-        assert reason in between(text, f'The rows statement binds {limit + extra}', 'Beside them, the same rows'), reason
+        assert reason in between(text, f'The rows statement binds {limit + extra}', 'The same rows written by hand'), reason
     _bump_limit(monkeypatch, 1)
     with pytest.raises(sqlpage.PageError, match=f"binds {limit + extra + 1} where the page names the plan's limit"):
         sqlpage.figures(ROOT)
@@ -422,16 +424,72 @@ def test_the_rows_carry_their_share_stops_and_minutes_per_stop(page, store):
             assert body[row['label']][column] == shown, (row['label'], field)
 
 
-def test_the_oracle_is_held_to_the_answers_beside_columns_too(monkeypatch):
-    """Item 5: the page says the build compares the oracle with the answer's own rows, share and the beside measures included: an
-    answer whose stops column disagrees with the oracle fails the build, though the example's own comparison still agrees."""
-    real = semantic.run
+@pytest.mark.parametrize('field, message', [
+    ('share_pct', "are not the answer's rows: share_pct"),
+    ('beside_minutes_per_stop', "are not the answer's rows: minutes_per_stop"),
+    ('beside_stops', 'its stops beside it are not its own records'),
+])
+def test_the_oracle_is_held_to_the_answers_beside_columns_too(monkeypatch, field, message):
+    """Item 5: the page says the build compares the oracle with the answer's own rows, its share and the beside measures included: an
+    answer whose field disagrees fails the build while the example's own comparison (run_example, left as it is) still agrees. A row
+    whose stops beside it are not the records its minutes summed fails first (the reviewer's gap 2)."""
+    from investigator import examples
+    real, real_example, inside = semantic.run, examples.run_example, []
 
     def other(*args, **kwargs):
         result = real(*args, **kwargs)
-        if result.get('beside'):
-            result['rows'][0]['beside_stops'] += 1
+        if result.get('beside') and not inside:
+            result['rows'][0][field] += 1
         return result
+
+    def example(*args, **kwargs):
+        inside.append(True)
+        try:
+            return real_example(*args, **kwargs)
+        finally:
+            inside.pop()
     monkeypatch.setattr(semantic, 'run', other)
-    with pytest.raises(sqlpage.PageError, match="are not the answer's rows: stops"):
+    monkeypatch.setattr(examples, 'run_example', example)
+    with pytest.raises(sqlpage.PageError, match=message):
+        sqlpage.figures(ROOT)
+
+
+def test_an_oracle_that_leaves_out_a_field_the_page_claims_fails_the_build(tmp_path):
+    """The reviewer's gap 8: the coverage guard. An oracle that no longer computes the share cannot back the page's claim that the
+    answer's share is held to it."""
+    root = repo_copy(tmp_path)
+    oracles = root / 'tests' / 'test_examples.py'
+    text = oracles.read_text(encoding='utf-8')
+    said = ",\n                                          'share_pct': r['minutes'] / total * 100}"
+    assert text.count(said) == 1
+    oracles.write_text(text.replace(said, '}'), encoding='utf-8')
+    with pytest.raises(sqlpage.PageError, match='the oracle computes'):
+        docsite.build_site(root)
+
+
+def test_one_beside_statement_reads_every_reason_or_the_build_fails(store, monkeypatch):
+    """The reviewer's gap 1: a beside statement's cap is a LIMIT, so a split with more values than one request lists would lose the
+    rest without a refusal; the page says one request reads them all only because the build checks the records hold no more."""
+    held = semantic.store_values('reason', store)
+    assert held and len(held) <= semantic.MAX_LIMIT
+    text = text_of(docsite.build_site(ROOT)['/docs/sql'].decode())
+    assert f'the records hold {len(held)} stop reasons, so one request reads every reason of the split' in text
+    real = semantic.store_values
+
+    def more(dimension, *args, **kwargs):   # the records holding more stop reasons than one request lists
+        values = real(dimension, *args, **kwargs)
+        return values + [f'Reason {i}' for i in range(semantic.MAX_LIMIT)] if dimension == 'reason' and values else values
+    monkeypatch.setattr(semantic, 'store_values', more)
+    with pytest.raises(sqlpage.PageError, match='one beside statement reads them all'):
+        sqlpage.figures(ROOT)
+
+
+def test_the_beside_statements_columns_are_each_named(page, monkeypatch):
+    """The reviewer's gap 5: every column a beside statement carries beyond the split and the value is named from its own aliases, and
+    an alias the page cannot name fails the build."""
+    section = between(text_of(page), 'Each is the compiler', 'The same rows written by hand')
+    for alias in ('share_pct', 'groups', 'source_count', 'source_ids', 'numerator', 'denominator'):
+        assert alias in section, alias
+    monkeypatch.setattr(sqlpage, 'CARRIED', {k: v for k, v in sqlpage.CARRIED.items() if k != 'numerator'})
+    with pytest.raises(sqlpage.PageError, match="carries \\['numerator'\\] the page cannot name"):
         sqlpage.figures(ROOT)

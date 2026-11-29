@@ -52,6 +52,11 @@ ORACLE_TEST = 'test_example_equals_its_oracle'   # the test that compares each e
 DUCKDB_FORMS = (('GROUP BY ALL', r'\bGROUP BY ALL\b'), ('list(DISTINCT … ORDER BY …) and the slice after it', r'\blist\(DISTINCT .+? ORDER BY .+?\)\[1:'),
                 ('/ as decimal division', r' / \d'))
 # The levers the page defines (the `lever` of a model entry), each in its own words: the build fails when the model holds another
+# The columns a rows statement carries beside its split and its value, as the page names them (a beside statement's, which `run` reads
+# only `d0` and `value` from): any other alias in one fails the build
+CARRIED = {'share_pct': 'the row\'s share of the split\'s total, which the compiler adds to a split of a sum or a count',
+           'groups': 'the number of rows the split has', 'source_count': 'the receipt\'s count of records',
+           'source_ids': 'the receipt\'s record ids', 'numerator': 'the ratio\'s numerator', 'denominator': 'the ratio\'s denominator'}
 LEVERS = {'controllable': 'production controls it', 'schedule-driven': 'the schedule decides it', 'external': 'neither does: a power outage'}
 
 
@@ -172,6 +177,13 @@ def _tolerances(path, name):
             raise PageError(f'{name} compares {node.args[0].id} within more than one tolerance')
         out[node.args[0].id] = value
     return out
+
+
+def _agrees(actual, expected, tolerance):
+    """As test_example_equals_its_oracle compares a field: None or a string by equality, a number within its abs= tolerance."""
+    if expected is None or isinstance(expected, str):
+        return actual == expected
+    return actual is not None and not isinstance(actual, str) and abs(actual - expected) <= tolerance
 
 
 def _segments(name):
@@ -437,9 +449,12 @@ def figures(root, store=None):
                         f'never as {_code(kept)}), so the answer lists only the rows that rank.')
             else:
                 here = 'Here none of them came back before the last row that ranks, so the answer lists only the rows that rank.'
-        out['compiled.limit'] = (f'The rows statement binds {valid.limit + extra} where the plan\'s limit is {valid.limit}: a ranking of stops '
-                                 f'reads the {extra} values it sets apart ({", ".join(_code(v) for v in apart)}, whose lever is not the '
-                                 f'measure\'s) beyond its limit, so the answer can list them beside the {valid.limit} rows that rank. ' + here)
+        out['compiled.limit'] = (f'The rows statement binds {valid.limit + extra} where the plan\'s limit is {valid.limit}: the plan\'s limit and '
+                                 f'room for the {extra} values a ranking of stops sets apart ({", ".join(_code(v) for v in apart)}, whose lever is '
+                                 f'not the measure\'s). The {_code("LIMIT")} is only a count of rows: the statement returns the first '
+                                 f'{valid.limit + extra} by value, whatever they are, so that when those values come among them the {valid.limit} '
+                                 f'that rank still come back. Then `run`, in Python, keeps the first {valid.limit} rows that rank and any set-apart '
+                                 f'row before the last of them, and drops the rest. ' + here)
     else:
         out['compiled.limit'] = (f'The rows statement\'s last bound value is the plan\'s limit, {valid.limit}, the rows it returns at most; '
                                  'the total statement returns one row.')
@@ -449,7 +464,7 @@ def figures(root, store=None):
         if valid.shift is not None:
             labels.append((valid.shift, 'the shift'))
         labels += [(value, f'the {dim} filter') for dim, value in valid.filters.items()]
-        labels.append(((valid.limit + extra, f'the plan\'s limit, {valid.limit}, and the {extra} rows set apart beyond it') if extra else
+        labels.append(((valid.limit + extra, f'the plan\'s limit, {valid.limit}, and room for the {extra} values set apart') if extra else
                        (valid.limit, 'the plan\'s limit, the rows the statement returns at most')) if statement.name == 'groups' else (1, 'one row'))
         blocks.append(f'**{_cell(statement.name)}**: {labels_of.get(statement.name, statement.name)}.\n\n{_fence(statement.sql, "sql")}\n\n'
                       + _bound(statement, labels))
@@ -476,8 +491,22 @@ def figures(root, store=None):
         out['beside.plan'] = _table(['Field', 'The worked plan', *(f'Beside: {_code(n)}' for n in beside)],
                                     [[_code(k), _code(json.dumps(base.get(k))), *(_code(json.dumps(b[1][k])) for b in besides)] for k in changed])
         out['beside.limit'] = str(semantic.MAX_LIMIT)
+        # one request reads every value of the split (the reviewer's read of the catch-up, gap 1: the cap is a LIMIT, so a split with more
+        # values than it would lose the rest silently, never refuse): the build checks the records hold no more than one request lists
+        held = semantic.store_values(dim, store, mdl) or []
+        if not held or len(held) > semantic.MAX_LIMIT:
+            raise PageError(f'the records hold {len(held)} values of {dim}: the page says one beside statement reads them all')
+        out['beside.cap'] = (f'the records hold {len(held)} stop reasons, so one request reads every reason of the split, whatever its rank, '
+                             f'and each ranked row finds its value.')
+        # every row of the worked answer has records under the filter (largest first lists none without), and each row's stops are its
+        # own records (gap 2: a fewest-first ranking lists reasons with no stop, whose values beside read none and no value)
+        if any(not row['source_count'] or row.get('beside_stops', row['source_count']) != row['source_count'] for row in data['rows']):
+            raise PageError('a row of the worked answer has no stop under the filter, or its stops beside it are not its own records')
         if not ({'count'} <= set(semantic.ADDITIVE) and 'ratio' not in semantic.ADDITIVE):
-            raise PageError('a reason with no stop no longer reads a recorded zero for a count and no value for a ratio beside the ranking')
+            raise PageError('a reason with no stop no longer reads none for a count and no value for a ratio beside the ranking')
+        out['beside.found'] = ('Here, largest first, every listed reason has stops under the filter, so every row finds its own: the build checks '
+                               'that each row\'s stops beside it are the records its minutes summed. A fewest-first ranking can list a reason '
+                               'with no stop under the filter; that row reads no stops and no minutes per stop.')
         beside_blocks = []
         for name, _, sub, statement in besides:
             m = mdl.measures[name]
@@ -502,17 +531,14 @@ def figures(root, store=None):
         if not all(' AS d0, ' in b[3].sql for b in besides):
             raise PageError('a beside statement no longer names its split d0: the page says run matches its rows by it')
         out['beside.key'] = '`d0`'
-        carried = ['the `groups` column'] if all(' AS groups ' in b[3].sql for b in besides) else []
-        shared = [b[0] for b in besides if ' AS share_pct' in b[3].sql]
-        if shared:
-            carried.append('a share' if len(shared) == len(besides) else
-                           f'in the statement for {" and ".join(_code(n) for n in shared)}, a share (the compiler adds one to a split of a '
-                           f'{" or a ".join(sorted(semantic.ADDITIVE))})')
-        if not carried:
-            raise PageError('the beside statements carry no column beyond the reason and the value: the page says what they carry')
-        if all(' AS source_count, ' in b[3].sql and ' AS source_ids ' in b[3].sql for b in besides):
-            carried.insert(1, 'the receipt\'s `source_count` and `source_ids`')
-        out['beside.carried'] = ', '.join(carried[:-1]) + (' and ' if len(carried) > 1 else '') + carried[-1]
+        carried = []
+        for name, _, _, statement in besides:
+            aliases = [a for a in re.findall(r'\bAS (\w+)', statement.sql) if a not in ('d0', 'value')]
+            unknown = [a for a in aliases if a not in CARRIED]
+            if unknown or not aliases:
+                raise PageError(f'the statement beside the ranking for {name} carries {unknown or "no column"} the page cannot name')
+            carried.append(f'the one for {_code(name)} also has ' + ', '.join(f'{_code(a)} ({CARRIED[a]})' for a in dict.fromkeys(aliases)))
+        out['beside.carried'] = '; '.join(carried)
         out['trace.statements'] = (f'the compiled statements above followed by the beside statements: {" and ".join(_code(s.name) for s in compiled.statements)}, '
                                    f'then one for each of {" and ".join(_code(n) for n in beside)}, in that order and nothing else')
     else:
@@ -647,7 +673,7 @@ def figures(root, store=None):
     oracle_rows = []
     for row, (key, value, other) in zip(got['rows'], want_rows):
         fields = {'value': (row['value'], value), **{f: (row.get('beside', {}).get(f, row.get(f)), v) for f, v in other.items()}}
-        if any(a is None or abs(a - b) > (value_tolerance if f == 'value' else field_tolerance) for f, (a, b) in fields.items()):
+        if any(not _agrees(a, b, value_tolerance if f == 'value' else field_tolerance) for f, (a, b) in fields.items()):
             raise PageError(f'the oracle and the example {EXAMPLE} disagree on {key} in the worked week: {fields}')
         oracle_rows.append([row['label']] + [f'{_code(_number(a))} · {_code(_number(b))}' for a, b in fields.values()])
     if [w[0] for w in want_rows] != [(r[dim],) for r in data['rows']]:
@@ -660,7 +686,7 @@ def figures(root, store=None):
     for row, (key, value, other) in zip(data['rows'], want_rows):
         for field, want_value in {'value': value, **other}.items():
             got_value = answered(row, field)
-            if got_value is None or abs(got_value - want_value) > (value_tolerance if field == 'value' else field_tolerance):
+            if not _agrees(got_value, want_value, value_tolerance if field == 'value' else field_tolerance):
                 raise PageError(f'the oracle\'s rows for the worked week are not the answer\'s rows: {field} of {key}, {got_value} and {want_value}')
             if field not in covered:
                 covered.append(field)
