@@ -325,6 +325,14 @@ class ReadBack:
         from .urls import canonical_url, resolve_url
         if not isinstance(query, dict) or not set(query) <= set(QUERY_FIELDS) or 'measure' not in query:
             raise Unread(f'a query is an object with a measure and only these fields: {", ".join(QUERY_FIELDS)}')
+        # each field's type before anything reads it (Codex on PR #192: a group_by of 1 raised past the retry)
+        kinds = {'measure': (str,), 'group_by': (list,), 'filters': (dict,), 'window': (type(None), str, dict), 'shift': (type(None), int),
+                 'compare': (type(None), str), 'order': (type(None), str), 'limit': (int,), 'share': (type(None), str, int, float)}
+        wrong = [k for k, v in query.items() if not isinstance(v, kinds[k]) or isinstance(v, bool)
+                 or (k == 'group_by' and not all(isinstance(d, str) for d in v))]
+        if wrong:
+            raise Unread(f'the query\'s {", ".join(wrong)} {"is" if len(wrong) == 1 else "are"} not of the field\'s type: measure a name, '
+                         'group_by a list of names, filters an object, window null, a name or an object, shift null or 1 to 3, limit a number')
         query = dict(query)
         day, defaults = context.production_day, []
         shift = query.get('shift')

@@ -429,3 +429,32 @@ def test_a_window_the_check_cannot_place_is_said_and_never_the_default(store, wo
     nulled = query(window=None)
     refused = readback.ReadBack(store, client=ScriptedTestDouble(nulled, nulled)).read(question, PAGE)
     assert refused['kind'] == 'refused' and 'the question names a window' in refused['reason']
+
+
+@pytest.mark.parametrize('reply', [
+    {'query': {'measure': 'stops', 'group_by': 1, 'window': None}},
+    {'query': {'measure': 'stops', 'filters': ['kind'], 'window': None}},
+    {'query': {'measure': ['stops'], 'window': None}},
+    {'query': {'measure': 'stops', 'shift': 'two', 'window': None}},
+])
+def test_a_reply_of_the_wrong_types_is_sent_back_never_an_error(store, reply):
+    """Codex on PR #192: a query whose fields have the wrong types (a group_by that is a number) raised TypeError before validate,
+    past the retry; it is a refusal the model is told about, like any other."""
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(reply, reply)).read(NO_WINDOW, PAGE)
+    assert reading['kind'] == 'refused' and reading['calls'] == 2 and reading['reason'].startswith('The planner could not read')
+
+
+def test_a_planner_reading_keeps_the_follow_ups_of_its_day(store, monkeypatch):
+    """Codex on PR #192: the planner's redirect kept no after= prior, where the offline path keeps those of the same production day."""
+    from investigator.server import Workbench
+    monkeypatch.setenv('READBACK_PLANNER', '1')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
+    app = Workbench(store=store)
+    app.readback.client = ScriptedTestDouble(query())
+    prior = '/corr/1/day/2026-09-14/shift/2?measure=fpm'
+    other = '/corr/1/day/2026-09-15/shift/2?measure=fpm'
+    from urllib.parse import quote
+    target = app.question_url('day=2026-09-14&shift=2&q=' + quote(REFUSED) + '&after=' + quote(prior) + '&after=' + quote(other))
+    from urllib.parse import parse_qsl, urlsplit
+    assert target.startswith('/corr/1/day/2026-09-14?measure=semantic')
+    assert [v for k, v in parse_qsl(urlsplit(target).query) if k == 'after'] == [prior], 'the same day\'s prior, never another day\'s'

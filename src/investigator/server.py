@@ -392,7 +392,7 @@ class Workbench:
             if self.readback is None:
                 raise
             # the read-back planner (issue #172): reached only on a refusal, with no lock held while the model reads
-            return self._read_back(question, context, corrupt, seen, ip, refused)
+            return self._read_back(question, context, corrupt, seen, ip, refused, after)
         seen['moved'] = bool(getattr(context, 'read', None))
         # Follow-ups share the production day: a prior view of another day (the conversation before the question
         # moved to last week, or a view that did) is not this question's context, as a changed control starts afresh.
@@ -400,7 +400,7 @@ class Workbench:
         after = [prior for prior in after if (URL_PATH.match(urlsplit(prior).path) or {'date': context.production_day})['date'] == context.production_day]
         return canonical_url(request, context, corrupt == '1', self.store.machine_id, after)
 
-    def _read_back(self, question, context, corrupt, seen, ip, refused):
+    def _read_back(self, question, context, corrupt, seen, ip, refused, after=()):
         """The planner's reading of a refused question: its address (a semantic query, answered offline there), or a refusal that
         names the reason, or a clarifying question whose candidate readings are addresses (`Clarify.readings`), with no number. A
         visitor over the per-IP round limit keeps the offline refusal: the planner spends rounds as the analyst does."""
@@ -414,7 +414,9 @@ class Workbench:
         if reading['kind'] in ('query', 'example', 'offline'):
             moved = reading['context']
             seen['moved'] = (moved.production_day, moved.period, moved.scope) != (context.production_day, context.period, context.scope)
-            return canonical_url(reading['request'], reading['context'], corrupt == '1', self.store.machine_id)
+            # the follow-ups of the reading's own production day, as the offline path keeps them (Codex on PR #192)
+            kept = [prior for prior in after if (URL_PATH.match(urlsplit(prior).path) or {'date': moved.production_day})['date'] == moved.production_day]
+            return canonical_url(reading['request'], reading['context'], corrupt == '1', self.store.machine_id, kept)
         if reading['kind'] == 'clarify':
             raise Clarify(reading['question'], reading['readings'])
         raise ValueError(reading['reason'])
