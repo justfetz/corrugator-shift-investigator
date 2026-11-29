@@ -24,7 +24,7 @@ draws, so the golden window's days are the same records in it (tests/test_synth_
 window it was read from.
 """
 import ast
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -44,7 +44,13 @@ REFUSAL_CASE = 'semantic-refusal-lists-every-value'
 VALUE_CASE = 'value-semantic-downtime-by-grade-maintenance-week-0914'
 VALUE_FUNCTION = 'semantic_downtime_by_grade_case'
 SHOWN_IDS = 3                     # record ids a rows table prints of each row's receipt; the receipt link holds them all
-ORACLE_TOLERANCE = 0.01           # tests/test_examples.py compares the example with its oracle within this (pytest.approx abs)
+ORACLE_TEST = 'test_example_equals_its_oracle'   # the test that compares each example with its oracle (its pytest.approx tolerances)
+# The DuckDB forms the page explains to a reader of other dialects, each checked to be in the compiled statements: (what the page
+# calls it, a pattern of the SQL text)
+DUCKDB_FORMS = (('GROUP BY ALL', r'\bGROUP BY ALL\b'), ('list(DISTINCT … ORDER BY …) and the slice after it', r'\blist\(DISTINCT .+? ORDER BY .+?\)\[1:'),
+                ('/ as decimal division', r' / \d'))
+# The levers the page defines (the `lever` of a model entry), each in its own words: the build fails when the model holds another
+LEVERS = {'controllable': 'production controls it', 'schedule-driven': 'the schedule decides it', 'external': 'neither does: a power outage'}
 
 
 class PageError(ValueError):
@@ -142,6 +148,33 @@ def _constant(path, name):
     raise PageError(f'{Path(path).name} has no constant {name}')
 
 
+def _tolerances(path, name):
+    """{the name each pytest.approx compares: its abs tolerance} in one test function, read from its syntax tree: the tolerance
+    the oracle comparison uses, never a substring of its text (the coordinator's review of PR #191, item 2). One tolerance per name,
+    `abs=` only, a number: anything else is a comparison the page cannot describe."""
+    out = {}
+    for node in ast.walk(ast.parse(_function_source(path, name))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'approx'):
+            continue
+        keywords = {k.arg: k.value for k in node.keywords}
+        if len(node.args) != 1 or not isinstance(node.args[0], ast.Name) or set(keywords) != {'abs'}:
+            raise PageError(f'{name} compares with pytest.approx(...) other than one name within abs=: the page cannot say how')
+        value = ast.literal_eval(keywords['abs'])
+        if not isinstance(value, (int, float)) or out.get(node.args[0].id, value) != value:
+            raise PageError(f'{name} compares {node.args[0].id} within more than one tolerance')
+        out[node.args[0].id] = value
+    return out
+
+
+def _segments(name):
+    """The labels of one segmented control of the page (web/app.js `SEGMENTS`): [(value, label)]."""
+    text = (Path(__file__).parent / 'web' / 'app.js').read_text(encoding='utf-8')
+    found = re.search(rf"\bSEGMENTS=\{{[^;]*?\b{name}:\[(.*?)\]\]", text)
+    if not found:
+        raise PageError(f'web/app.js has no {name} control in SEGMENTS: the page names it')
+    return re.findall(r"\['([^']*)','([^']*)'\]", found.group(1) + ']')
+
+
 def _case(root, path, case_id):
     cases = json.loads((Path(root) / path).read_text(encoding='utf-8'))['cases']
     found = [c for c in cases if c.get('id') == case_id]
@@ -191,6 +224,25 @@ def figures(root, store=None):
            'store.first': store._first.isoformat(), 'store.last': store._last.isoformat(),
            'question': _code(QUESTION), 'example.id': _code(EXAMPLE), 'example.question': f'"{example["question"]}"'}
 
+    # Terms (the coordinator's review of PR #191, item 7): the Window control's choices, the 4-4-5 period, from the code that holds them
+    from .record_store import FISCAL_START, fiscal_period
+    windows = dict(_segments('period'))
+    if list(windows) != ['day', 'week', 'month', 'accounting']:
+        raise PageError(f'the Window control offers {list(windows)}: the page describes day, week, month and the accounting period')
+    out['window.day'], out['window.week'], out['window.month'], out['window.fiscal'] = (_code(windows[k]) for k in windows)
+    periods, moment = [], FISCAL_START
+    while not periods or fiscal_period(moment)[2] == 0:
+        periods.append(fiscal_period(moment))
+        moment = periods[-1][1] + timedelta(days=1)
+    held = fiscal_period(date.fromisoformat(day))
+    pattern = [p[4] for p in periods[:3]]
+    if [p[4] for p in periods] != pattern * (len(periods) // len(pattern)):
+        raise PageError('the 4-4-5 periods no longer repeat one pattern of weeks')
+    out['term.fiscal'] = (f'the {"-".join(map(str, pattern))} period, the plant\'s accounting period: its year is {sum(p[4] for p in periods)} '
+                          f'Monday-to-Friday weeks in {len(periods)} periods of {", ".join(map(str, pattern[:-1]))} and {pattern[-1]} weeks in turn, '
+                          f'starting {FISCAL_START.strftime("%A %-d %B %Y")}, so {date.fromisoformat(day).strftime("%-d %B")} is in P{held[3]}, '
+                          f'{held[0].strftime("%-d %B")} to {held[1].strftime("%-d %B %Y")}')
+
     # 1. The reading: the router's plan, which must be the verified example's.
     context = agent.Context(day, shift, scope=scope, period='day')
     request, read_context = agent.route(QUESTION, context, store.production_days, store)
@@ -204,11 +256,19 @@ def figures(root, store=None):
     except ValueError as exc:
         out['hand.reading'] = f'would refuse it ("{_cell(exc)}")'
     else:
-        tools = [s['tool'] for s in hand.get('plan') or []]
+        tools = [s['tool'] for s in hand.get('plan') or [] if s['tool'] != 'render_chart']
         if semantic.TOOL in tools:
             raise PageError('the hand router now answers the worked question itself: the page says the parser does')
-        out['hand.reading'] = (f'would answer it with {", ".join(_code(t) for t in tools)}, a review of every stop reason rather than the '
-                               'ranking asked,' if tools else f'would answer it as its {_code(hand.get("intent"))} card, not the ranking asked,')
+        # each tool said in its schema's own words (agent.TOOL_SCHEMAS), never a description typed here (item 5)
+        schemas = {t['name']: t['description'] for t in agent.TOOL_SCHEMAS}
+        if any(t not in schemas for t in tools):
+            raise PageError(f'the hand router answers it with {tools}, a tool with no schema to describe it')
+        said = '; '.join(f'{_code(t)}, "{_cell(schemas[t].split(":")[0].rstrip("."))}" in its schema' for t in tools)
+        out['hand.reading'] = (f'would answer it with {said}, rather than the ranking asked,' if tools else
+                               f'would answer it as its {_code(hand.get("intent"))} card, not the ranking asked,')
+    from . import semantic_parse
+    out['words.rank'] = ', '.join(f'"{w}"' for w in semantic_parse.RANK)
+    out['words.split'] = ', '.join(f'"{w}"' for w in semantic_parse.GROUP)
     read = {k: arguments.get(k) for k in want}
     if read != {**want, 'window': read['window']} or semantic.parse_window(read['window'])[2:] != (start, end):
         raise PageError(f'the router reads {QUESTION!r} as {read}, not as the verified example {EXAMPLE} in {EXAMPLE_WINDOW}: {want}')
@@ -244,6 +304,20 @@ def figures(root, store=None):
         raise PageError('the Read as line leaves out a limit that cuts rows')
     kinds = semantic.store_values('kind', store, mdl) or []
     out['kinds'] = ', '.join(_code(k) for k in kinds)
+    for name, reason in (('kind.planned', 'Planned maintenance'), ('kind.outage', 'Power outage')):
+        # the kind each is logged under, read from the records (item 7: "Scheduled" is planned maintenance)
+        held_kinds = [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ? ORDER BY kind', [reason], 10)]
+        if len(held_kinds) != 1 or held_kinds[0] not in kinds or held_kinds[0] == arguments['filters'].get('kind'):
+            raise PageError(f'the stops of {reason} are logged under the kinds {held_kinds}: the page says one kind, not the one asked')
+        out[name] = _code(held_kinds[0])
+    from . import targets
+    # every lever a figure can carry (semantic._lever): a measure's, a band's, or a value's own (planned maintenance, a power outage)
+    levers = sorted(({mdl.levers[m] for m in mdl.measures} | {b['lever'] for b in targets.BANDS.values() if b.get('lever')}
+                     | {mdl.value_lever(name, v) for name, d in mdl.dimensions.items() if d.get('value_levers') or d.get('external')
+                        for v in semantic.store_values(name, store, mdl) or []}) - {None})
+    if set(levers) != set(LEVERS):
+        raise PageError(f'the model holds the levers {levers}: the page defines {sorted(LEVERS)}')
+    out['model.levers'] = ', '.join(f'{_code(lever)} ({LEVERS[lever]})' for lever in LEVERS)
     if valid_kind := arguments['filters'].get('kind'):
         if valid_kind not in kinds:
             raise PageError(f'the records hold no stop kind {valid_kind}')
@@ -301,17 +375,41 @@ def figures(root, store=None):
     for name, _, sql in pieces:
         if sql not in whole:
             raise PageError(f'{name} ({sql}) is not in the compiled SQL')
+    for name, pattern in DUCKDB_FORMS:   # the forms the page explains (item 3): each is in the statements, or the page says what is not
+        if not re.search(pattern, whole):
+            raise PageError(f'the DuckDB form {name} the page explains is not in the compiled SQL')
     out['pieces'] = _table(['Piece', 'In the model', 'In the SQL'], [[n, m, _code(s)] for n, m, s in pieces])
     labels_of = {'groups': 'the rows, one per reason', 'total': 'the total over every row'}
     if [s.name for s in compiled.statements] != list(labels_of):
         raise PageError(f'compile_query returns other statements than the page describes: {[s.name for s in compiled.statements]}')
+    # The LIMIT the rows statement binds is the plan's limit (the coordinator's review of PR #191, item 1), or the plan's limit and the
+    # rows a ranking of stops reads beyond it (`Compiled.extra`, PR #186: the values it sets apart, shown beside the N it ranks), which
+    # the page then says; any other bound fails the build
+    extra = getattr(compiled, 'extra', 0)
+    if extra:
+        set_apart = getattr(semantic, 'set_apart', None)
+        lever, dim_of = semantic._lever(mdl, valid.measure, {}, valid.filters), valid.group_by[0]
+        apart = [v for v in semantic.store_values(dim_of, store, mdl) or []
+                 if set_apart and set_apart(measure['entity'], mdl.value_lever(dim_of, v), lever)]
+        if len(apart) != extra:
+            raise PageError(f'the rows statement reads {extra} rows beyond the plan\'s limit, and the page cannot name them: {apart}')
+        listed = [r['label'] for r in data['rows'] if r[dim_of] in apart]
+        out['compiled.limit'] = (f'The rows statement binds {valid.limit + extra} where the plan\'s limit is {valid.limit}: a ranking of stops '
+                                 f'reads the {extra} values it sets apart ({", ".join(_code(v) for v in apart)}, whose lever is not the '
+                                 f'measure\'s) beyond its limit, so the answer can list them beside the {valid.limit} rows that rank. '
+                                 + (f'Here {", ".join(listed)} came back and {"is" if len(listed) == 1 else "are"} listed apart.' if listed else
+                                    'Here the filter keeps none of them, so the answer lists only the rows that rank.'))
+    else:
+        out['compiled.limit'] = (f'The rows statement\'s last bound value is the plan\'s limit, {valid.limit}, the rows it returns at most; '
+                                 'the total statement returns one row.')
     blocks = []
     for statement in compiled.statements:
         labels = [(start, 'the window\'s first production day'), (end, 'the window\'s last production day')]
         if valid.shift is not None:
             labels.append((valid.shift, 'the shift'))
         labels += [(value, f'the {dim} filter') for dim, value in valid.filters.items()]
-        labels.append((statement.params[-1], 'the rows the statement returns at most') if statement.name == 'groups' else (1, 'one row'))
+        labels.append(((valid.limit + extra, f'the plan\'s limit, {valid.limit}, and the {extra} rows set apart beyond it') if extra else
+                       (valid.limit, 'the plan\'s limit, the rows the statement returns at most')) if statement.name == 'groups' else (1, 'one row'))
         blocks.append(f'**{_cell(statement.name)}**: {labels_of.get(statement.name, statement.name)}.\n\n{_fence(statement.sql, "sql")}\n\n'
                       + _bound(statement, labels))
     out['compiled'] = '\n\n'.join(blocks)
@@ -368,6 +466,21 @@ def figures(root, store=None):
     links = (fixed_source.get('rows') or {}).get('row') or []
     if len(links) != len(pareto['rows']) or not all(links):
         raise PageError(f'a row of {FIXED_TOOL} has no receipt link')
+    # The fixed tool's own card, as the server answers its address: it leads with the largest unplanned reason, while the tool's rows
+    # keep every reason in minutes order, planned maintenance among them (item 7: the page said "listed apart" over a table led by it)
+    resolved_fixed = urls.resolve_url(fixed_address, store)
+    resolved_fixed['context'].history = resolved_fixed['history']
+    fixed_analysis = store.day_analysis(resolved_fixed['day'], corrupt=resolved_fixed['corrupt'])
+    try:
+        fixed_answer = agent.Agent(fixed_analysis).ask(resolved_fixed['text'], resolved_fixed['context'], request=resolved_fixed['request'])
+    finally:
+        fixed_analysis.close()
+    lead, first = fixed_answer['sections'][0], pareto['rows'][0]['category']
+    if 'unplanned' not in lead or f' at {first}' in lead or out['kind.planned'].strip('`') != next(
+            (r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ?', [first], 10)), None):
+        raise PageError(f'the fixed tool\'s card no longer leads past its first row, {first}, the planned maintenance: {lead[:80]}')
+    out['fixed.card'] = _quote([lead])
+    out['fixed.first'] = _code(first)
     out['fixed.sql'] = _fence(sql[0], 'sql')
     out['fixed.parameters'] = _table(['Run', 'Bound values'], [[label, _code(json.dumps(p))] for p, (_, label) in zip(runs, windows)])
     out['fixed.group_by'] = _code(call['group_by'])
@@ -415,22 +528,23 @@ def figures(root, store=None):
     if (got['window']['start'], got['window']['end']) != (start.isoformat(), end.isoformat()) or not want_rows \
             or [tuple(r['key'].values()) for r in got['rows']] != [w[0] for w in want_rows]:
         raise PageError(f'the oracle and the example {EXAMPLE} list other rows for the worked week')
+    tolerances = _tolerances(root / 'tests/test_examples.py', ORACLE_TEST)
+    if set(tolerances) != {'value', 'expected'}:
+        raise PageError(f'{ORACLE_TEST} compares {sorted(tolerances)} with pytest.approx: the page describes the value and each other field')
+    value_tolerance, field_tolerance = tolerances['value'], tolerances['expected']
     oracle_rows = []
     for row, (key, value, other) in zip(got['rows'], want_rows):
         fields = {'value': (row['value'], value), **{f: (row.get('beside', {}).get(f, row.get(f)), v) for f, v in other.items()}}
-        if any(a is None or abs(a - b) > ORACLE_TOLERANCE for a, b in fields.values()):
+        if any(a is None or abs(a - b) > (value_tolerance if f == 'value' else field_tolerance) for f, (a, b) in fields.items()):
             raise PageError(f'the oracle and the example {EXAMPLE} disagree on {key} in the worked week: {fields}')
         oracle_rows.append([row['label']] + [f'{_code(_number(a))} · {_code(_number(b))}' for a, b in fields.values()])
-    if [w[0] for w in want_rows] != [(r[dim],) for r in data['rows']] or any(abs(w[1] - r['value']) > ORACLE_TOLERANCE for w, r in zip(want_rows, data['rows'])):
+    if [w[0] for w in want_rows] != [(r[dim],) for r in data['rows']] or any(abs(w[1] - r['value']) > value_tolerance for w, r in zip(want_rows, data['rows'])):
         raise PageError('the oracle\'s rows for the worked week are not the answer\'s rows')
     out['oracle.rows'] = _table([mdl.dimensions[dim]['label'], *[f'{f} (example · oracle)' for f in fields]], oracle_rows)
     out['oracle.beside'] = ', '.join(_code(b) for b in example.get('beside', [])) or 'none'
-    out['oracle.tolerance'] = _code(_number(ORACLE_TOLERANCE))
-    if f'abs={ORACLE_TOLERANCE}' not in _function_source(root / 'tests/test_examples.py', 'test_example_equals_its_oracle'):
-        raise PageError(f'test_example_equals_its_oracle no longer compares within {ORACLE_TOLERANCE}')
-    out['oracle.test'] = _code('test_example_equals_its_oracle')
-    if 'def test_example_equals_its_oracle' not in (root / 'tests/test_examples.py').read_text(encoding='utf-8'):
-        raise PageError('tests/test_examples.py has no test_example_equals_its_oracle')
+    out['oracle.tolerance'] = (f'each figure within {_code(_number(value_tolerance))}' if value_tolerance == field_tolerance else
+                               f'the value within {_code(_number(value_tolerance))} and each other field within {_code(_number(field_tolerance))}')
+    out['oracle.test'] = _code(ORACLE_TEST)
     out['example.plan'] = _json(example['plan'])
 
     # Routing and refusal goldens.

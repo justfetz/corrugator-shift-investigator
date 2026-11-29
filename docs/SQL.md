@@ -8,7 +8,7 @@ Some words first. The **semantic model** ([its page](../src/investigator/semanti
 
 ## The worked question
 
-The question {{question}}, asked on the golden page: the page's controls set to the production day {{page.day}}, shift {{page.shift}}, Window Day. Its answer has an address, as every answer does ([the URL grammar](URLS.md)): {{address}}.
+The question {{question}}, asked on the golden page: the page's controls set to the production day {{page.day}}, shift {{page.shift}}, and the Window control on {{window.day}}. The Window control picks the span the page's own cards read: {{window.day}} reads the selected production day, {{window.week}} its Monday-to-Friday week, {{window.month}} its calendar month, and {{window.fiscal}} {{term.fiscal}}. Its answer has an address, as every answer does ([the URL grammar](URLS.md)): {{address}}.
 
 1. [The question and its reading](#the-question-and-its-reading): the plan the words are read into.
 1. [Who makes the reading](#who-makes-the-reading): the offline routers today, a model that writes plans after [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172).
@@ -23,11 +23,11 @@ The router reads the words into this plan:
 
 {{plan}}
 
-`measure` is what is summed (downtime minutes), `group_by` the split (one row per stop reason), `filters` the rows kept, `window` the production week of the selected day, `order` `value` (largest first) and `limit` the rows listed. `shift` null is every shift and `compare` null puts no earlier window beside it.
+`measure` is what is summed (downtime minutes), `group_by` the split (one row per stop reason), `filters` the rows kept, `window` the production week of the selected day (its `period` names the kind of window and its `anchor` a day inside it: the window is the one that holds the anchor, here the selected day), `order` `value` (largest first) and `limit` the rows listed. `shift` null is every shift and `compare` null puts no earlier window beside it.
 
 The question's own words move it off the page's controls ([the scope comes first](ASKING.md#the-scope-comes-first)): "this week" is the Monday-to-Friday week of the selected day, and a quantity asked with no shift named is read over all shifts, so the plan's `shift` is null although the page shows shift {{page.shift}}.
 
-The records hold the stop kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is its own kind, and a power outage is external, so neither is a row of this answer. A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
+The records hold the stop kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and a power outage as {{kind.outage}}, so neither is a row of this answer. A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
 
 The answer prints the reading under its findings, so a reader can see what was asked of the data before trusting a number:
 
@@ -42,7 +42,7 @@ The plan is the verified example {{example.id}} (the owner's {{example.question}
 Today every question typed in the question box is read offline, by deterministic code and never a model. `agent.parse_request` runs its readers in turn:
 
 - **The hand router** (`agent._parse_request`) reads it first, with rules written for the plant's common questions, and answers them through the fixed tools [below](#the-other-source-of-sql-the-fixed-tools).
-- **The semantic parser** (`semantic_parse.py`) then reads it into the model's own words: each measure's and dimension's name, label and synonyms, the values the records hold, and a closed table of ranking words ("top", "most", "by"). When it uses every word of the question, and the hand router refused it or answered a different question, the parser's plan replaces the hand router's answer. Here the hand router alone {{hand.reading}} so the parser's plan replaces it.
+- **The semantic parser** (`semantic_parse.py`) then reads it into the model's own words: each measure's and dimension's name, label and synonyms, the values the records hold, and closed tables of ranking words ({{words.rank}}) and split words ({{words.split}}), the parser's own lists (`RANK` and `GROUP` in `semantic_parse.py`). When it uses every word of the question, and the hand router refused it or answered a different question, the parser's plan replaces the hand router's answer. Here the hand router alone {{hand.reading}} so the parser's plan replaces it.
 
 A model takes part only when a visitor asks for one: **the analyst** ("Ask the analyst" under a card) is a model that chooses fixed tools and their arguments from their schemas, writes a narrative over their rows, and never writes SQL. After [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172) a model also reads the questions neither offline reader can: it writes the same plan, as JSON, and never SQL or a figure. Code validates that plan exactly as below (one retry with the refusal's reason, then a refusal), and the compiler and the store compute every number. The plan is also the address, so a reload replays the answer with no model call.
 
@@ -66,6 +66,8 @@ The compiler writes SQL only from the model file. The measure:
 
 {{model.measure}}
 
+`agg` is how its records are aggregated, and `lever` says who controls the measure, which the answers keep apart: {{model.levers}}.
+
 The dimensions the plan names, the split and the filter:
 
 {{model.dimensions}}
@@ -78,13 +80,21 @@ Each piece of the plan becomes a piece of SQL. The compiler aliases the entity's
 
 {{pieces}}
 
-The SQL is DuckDB's (the store is an in-memory DuckDB database). Some of its forms may be new to a reader of other dialects: `GROUP BY ALL` groups by every selected column that is not an aggregate; `list(DISTINCT … ORDER BY …)` collects the distinct ids, sorted, and the slice after it keeps the first of them (a list's first item is at position one); and `/` divides as decimals, not whole numbers, so the minutes keep their fractions. The build checks that each of these pieces is in the statements below. The physical names, the expressions and the functions an expression may use are checked when the model loads, so a name that no table holds never reaches a statement.
+The SQL is DuckDB's (the store is an in-memory DuckDB database). Some of its forms may be new to a reader of other dialects: `GROUP BY ALL` groups by every selected column that is not an aggregate; `list(DISTINCT … ORDER BY …)` collects the distinct ids, sorted, and the slice after it keeps the first of them (a list's first item is at position one); and `/` divides as decimals, not whole numbers, so the minutes keep their fractions. The build checks that each of these forms, like each piece in the table above, is in the statements below. The physical names, the expressions and the functions an expression may use are checked when the model loads, so a name that no table holds never reaches a statement.
 
 ### The compiled statements and their bound values
 
 `semantic.compile_query` returns these statements for the validated plan, exactly as below, in order: {{compiled.count_words}}. The first lists the rows, each with its share of the split's total and the number of groups; the second is the total over every row, not only those listed.
 
 {{compiled}}
+
+{{compiled.limit}}
+
+Beside them, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table from the example's definition that never calls the compiler. The test compares them on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
+
+{{oracle}}
+
+{{oracle.rows}}
 
 Each value the plan carries, the window's dates, the filter's value and the limit, is a bound parameter (`?`), never pasted into the SQL text:
 
@@ -134,7 +144,11 @@ and the tool orders the rows, computes each share in Python and puts the week be
 
 {{fixed.rows}}
 
-The fixed tools came first and answer most questions with the owner's own shapes (planned maintenance listed apart, the bands, the money). The compiler answers the splits and rankings no tool makes, from the model file instead of new code ([#117](https://github.com/justfetz/corrugator-shift-investigator/issues/117)).
+The tool's rows keep every reason in minutes order, {{fixed.first}} among them. The fixed tools came first and answer most questions with the owner's own shapes, the bands and the money among them, and the card sets planned maintenance apart from the reason it leads with:
+
+{{fixed.card}}
+
+ The compiler answers the splits and rankings no tool makes, from the model file instead of new code ([#117](https://github.com/justfetz/corrugator-shift-investigator/issues/117)).
 
 ## Where to see an answer's SQL in the app
 
@@ -180,23 +194,17 @@ Its total, {{value.total}}, is the worked answer's total, {{answer.total}}: the 
 
 ### Verified examples: a hand-written SQL oracle
 
-The verified examples (`src/investigator/examples.json`) are the owner's questions to the plant's leadership, each with its definition and its exact plan. `tests/test_examples.py` holds an **oracle** for each example that answers (a refusal example has none): a SQL query written by hand from the definition, over the store's own tables, that never calls the compiler. The test {{oracle.test}} runs the example through `semantic.run` and the oracle side by side, and asserts the same rows in the same order, each value within {{oracle.tolerance}}. An oracle is the function in the test file named after its example's id, with each hyphen an underscore. It returns, for each row, the row's key, its value and the other fields to compare.
+The verified examples (`src/investigator/examples.json`) are the owner's questions to the plant's leadership, each with its definition and its exact plan. `tests/test_examples.py` holds an **oracle** for each example that answers (a refusal example has none): a SQL query written by hand from the definition, over the store's own tables, that never calls the compiler. The test {{oracle.test}} runs the example through `semantic.run` and the oracle side by side, and asserts the same rows in the same order, {{oracle.tolerance}} (the `abs=` of each `pytest.approx` in the test, read from it when the page is built). An oracle is the function in the test file named after its example's id, with each hyphen an underscore. It returns, for each row, the row's key, its value and the other fields to compare.
 
 The worked question is the example {{example.id}}:
 
 {{example.plan}}
 
-Its oracle, {{oracle.name}}, from the test file:
-
-{{oracle}}
-
-beside the compiler's [statements above](#the-compiled-statements-and-their-bound-values). Besides the plan's own measure, the example reads {{oracle.beside}} beside each row (the owner's rule for ranking stop reasons), each as a semantic query of its own over the same split, and the oracle computes them too: its `stops` is matched to the example's stops (each reason's `source_count` above), its `minutes_per_stop` to the example's minutes per stop.
+Its oracle, {{oracle.name}}, is shown [beside the compiled statements](#the-compiled-statements-and-their-bound-values). Besides the plan's own measure, the example reads {{oracle.beside}} beside each row (the owner's rule for ranking stop reasons), each as a semantic query of its own over the same split, and the oracle computes them too: its `stops` is matched to the example's stops (each reason's `source_count` above), its `minutes_per_stop` to the example's minutes per stop.
 
 The test runs it in the example's own window and each alternate, the windows the owner's rule for an unsaid window puts beside it ({{oracle.windows}}), on each of the pages {{oracle.anchors}}, so a definition that holds in one window and not another fails. {{oracle.stand_in}}
 
-The build runs the same oracle on the worked week and compares it with the example's answer the way the test does, so the page fails to build when they disagree:
-
-{{oracle.rows}}
+The build runs the same oracle on the worked week and compares it with the example's answer the way the test does, so the page fails to build when they disagree (the table beside the compiled statements).
 
 ### Routing and refusal goldens
 
@@ -212,7 +220,7 @@ and an address the validator refuses, with every stop reason the records hold in
 
 ### The reading score
 
-Each verified example carries the owner's own words and a set of rewordings. The reading score asks each of them of the offline router, on the golden page, and counts a pass when the plan it reads is the example's. `python3 evals/run.py` prints it and `/evals` shows it, but it is reported, never a gate: it measures how much of the plant's language the offline readers understand, the baseline the planner of [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172) is meant to raise. A miss is a question the router reads as another plan or refuses, not a wrong number, so it never fails a build. The worked example's wordings today:
+Each verified example carries the owner's own words and a set of rewordings. The reading score (`reading_score` in `src/investigator/examples.py`) asks each of them of the offline router, on the golden page, and counts a pass when the plan it reads is the example's. `python3 evals/run.py` prints it and `/evals` shows it, but it is reported, never a gate: it measures how much of the plant's language the offline readers understand, the baseline the planner of [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172) is meant to raise. A miss is a question the router reads as another plan or refuses, not a wrong number, so it never fails a build. The worked example's wordings today:
 
 {{score.rows}}
 

@@ -202,3 +202,107 @@ def test_the_image_ships_the_oracle_and_reads_the_golden_prebuilt():
     for source in docsite.RENDERED_SOURCES:
         assert (ROOT / source).is_file(), source
         assert source.startswith(('evals/', 'tests/test_examples.py')), f'{source}: the image copies evals/ and the oracle file only'
+
+
+# ---- The coordinator's review of PR #191 (round 2)
+
+def _bump_limit(monkeypatch, by, extra=0):
+    """compile_query (which semantic.run calls too) binding `by` more rows on the rows statement, with `extra` as the rows it says it
+    reads beyond the plan's limit."""
+    real = semantic.compile_query
+
+    def other(*args, **kwargs):
+        compiled = real(*args, **kwargs)
+        for statement in compiled.statements:
+            if statement.name == 'groups':
+                statement.params[-1] += by
+        if extra:
+            compiled.extra = extra
+        return compiled
+    monkeypatch.setattr(semantic, 'compile_query', other)
+
+
+def test_the_limit_bound_is_the_plans_and_any_other_fails_the_build(page, store, monkeypatch):
+    """Item 1: the rows statement's LIMIT is checked against the validated plan's limit, never against the value under test, and a
+    compiler that binds more rows than the plan names fails the build unless the page can say why (the rows a ranking of stops sets
+    apart, PR #186), whichever of the two pull requests lands second."""
+    request, _ = route(sqlpage.QUESTION, Context(SCORE_DAY, SCORE_SHIFT, scope=SCORE_SCOPE, period='day'), store.production_days, store)
+    limit = semantic.validate(request['plan'][0]['arguments'], store).limit
+    assert f"{limit}the plan's limit, the rows the statement returns at most" in text_of(page)
+    assert f"The rows statement's last bound value is the plan's limit, {limit}," in text_of(page)
+    _bump_limit(monkeypatch, 1)
+    with pytest.raises(sqlpage.PageError, match="binds 6 where the page names the plan's limit"):
+        sqlpage.figures(ROOT)
+    monkeypatch.undo()
+    _bump_limit(monkeypatch, 2, extra=2)
+    if getattr(semantic, 'set_apart', None) is None:   # before PR #186 the model sets nothing apart: the page cannot name the rows
+        with pytest.raises(sqlpage.PageError, match="beyond the plan's limit, and the page cannot name them"):
+            sqlpage.figures(ROOT)
+
+
+def test_the_tolerance_is_the_one_the_oracle_comparison_uses(tmp_path):
+    """Item 2: read from the test's pytest.approx calls, never a substring of its text: a looser tolerance on the value is said."""
+    root = repo_copy(tmp_path)
+    oracles = root / 'tests' / 'test_examples.py'
+    text = oracles.read_text(encoding='utf-8')
+    said = "assert row['value'] == pytest.approx(value, abs=0.01), (key, 'value')"
+    assert text.count(said) == 1
+    oracles.write_text(text.replace(said, said.replace('abs=0.01', 'abs=0.5')), encoding='utf-8')
+    built = text_of(docsite.build_site(root)['/docs/sql'].decode())
+    assert 'the value within 0.5 and each other field within 0.01' in built and 'each figure within 0.01' not in built
+    oracles.write_text(text.replace(said, said.replace('abs=0.01', 'rel=0.01')), encoding='utf-8')
+    with pytest.raises(sqlpage.PageError, match='other than one name within abs='):
+        docsite.build_site(root)
+
+
+def test_each_duckdb_form_the_page_explains_is_in_the_statements(page, monkeypatch):
+    """Item 3: GROUP BY ALL, the sorted distinct list and its slice, and decimal division are each checked in the compiled SQL."""
+    sql = '\n'.join(code_blocks(page, 'sql'))
+    for name, pattern in sqlpage.DUCKDB_FORMS:
+        assert re.search(pattern, sql), name
+    monkeypatch.setattr(sqlpage, 'DUCKDB_FORMS', sqlpage.DUCKDB_FORMS + (('a window function', r'\bOVER \(PARTITION BY'),))
+    with pytest.raises(sqlpage.PageError, match='the DuckDB form a window function'):
+        sqlpage.figures(ROOT)
+
+
+def test_the_word_lists_and_the_hand_routers_tool_are_the_codes(page):
+    """Items 4 and 5: the ranking and split words are the parser's own tables ("by" splits, it never ranks), and the hand router's
+    answer is said in its tool's schema, whatever tool that is."""
+    from investigator import agent, semantic_parse
+    text = text_of(page)
+    rank = text[text.index('ranking words (') + len('ranking words ('):text.index(') and split words')]
+    split = text[text.index('split words (') + len('split words ('):text.index('), the parser')]
+    assert [w.strip('"') for w in rank.split(', ')] == list(semantic_parse.RANK) and '"by"' not in rank
+    assert [w.strip('"') for w in split.split(', ')] == list(semantic_parse.GROUP) and '"by"' in split
+    schema = next(t['description'] for t in agent.TOOL_SCHEMAS if t['name'] == 'get_downtime_review')
+    assert f'would answer it with get_downtime_review, "{schema.split(":")[0]}" in its schema' in text
+    assert 'a review of every stop reason' not in text
+
+
+def test_the_oracle_is_beside_the_compiled_statements_and_the_score_names_its_file(page):
+    """Item 6: the hand-written oracle and its comparison follow the compiled statements, before the rows; the reading score names
+    `reading_score` in examples.py."""
+    text = text_of(page)
+    source = (ROOT / 'tests' / 'test_examples.py').read_text(encoding='utf-8')
+    oracle = re.search(r'^def top_maintenance_downtimes\(.*?(?=^\S)', source, re.M | re.S).group(0).rstrip()
+    at = text.index(oracle)
+    assert text.index('The compiled statements and their bound values') < at < text.index('The rows that come back, and their receipt')
+    assert text.count(oracle) == 1 and '(example · oracle)' in text[at:text.index('The rows that come back, and their receipt')]
+    assert 'The reading score (reading_score in src/investigator/examples.py)' in text
+
+
+def test_the_terms_are_defined_from_the_code(page, store):
+    """Item 7: the Window control's choices (web/app.js), the 4-4-5 period (record_store's calendar), lever and anchor, and the kinds
+    planned maintenance and a power outage are logged under, read from the records."""
+    from investigator.record_store import fiscal_period
+    from datetime import date
+    text = text_of(page)
+    assert 'the Window control on Day. The Window control picks the span' in text and '4-4-5 the 4-4-5 period' in text
+    start, end, _, number, _ = fiscal_period(date.fromisoformat(SCORE_DAY))
+    assert f'is in P{number}, {start.strftime("%-d %B")} to {end.strftime("%-d %B %Y")}' in text
+    assert 'its anchor a day inside it' in text and 'lever says who controls the measure' in text
+    for reason, word in (('Planned maintenance', 'planned maintenance is logged as its own kind, '), ('Power outage', 'a power outage as ')):
+        (kind,) = [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ?', [reason], 10)]
+        assert word + kind in text, reason
+    assert 'planned maintenance listed apart' not in text
+    assert 'the largest unplanned reason' in text, "the fixed tool's own card, which sets planned maintenance apart"
