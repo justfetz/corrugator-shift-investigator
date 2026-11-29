@@ -239,9 +239,11 @@ def figures(root, store=None):
     if [p[4] for p in periods] != pattern * (len(periods) // len(pattern)):
         raise PageError('the 4-4-5 periods no longer repeat one pattern of weeks')
     out['term.fiscal'] = (f'the {"-".join(map(str, pattern))} period, the plant\'s accounting period: its year is {sum(p[4] for p in periods)} '
-                          f'Monday-to-Friday weeks in {len(periods)} periods of {", ".join(map(str, pattern[:-1]))} and {pattern[-1]} weeks in turn, '
-                          f'starting {FISCAL_START.strftime("%A %-d %B %Y")}, so {date.fromisoformat(day).strftime("%-d %B")} is in P{held[3]}, '
-                          f'{held[0].strftime("%-d %B")} to {held[1].strftime("%-d %B %Y")}')
+                          f'calendar weeks, Monday to Sunday, in {len(periods)} periods of {", ".join(map(str, pattern[:-1]))} and {pattern[-1]} weeks '
+                          f'in turn (the plant runs Monday to Friday, so a period holds its weeks\' production days). The year that holds the page '
+                          f'starts on {FISCAL_START.strftime("%A %-d %B %Y")} and each earlier year {sum(p[4] for p in periods)} weeks before it, so '
+                          f'{date.fromisoformat(day).strftime("%-d %B")} is in P{held[3]}, {held[0].strftime("%A %-d %B")} to '
+                          f'{held[1].strftime("%A %-d %B %Y")}')
 
     # 1. The reading: the router's plan, which must be the verified example's.
     context = agent.Context(day, shift, scope=scope, period='day')
@@ -263,7 +265,7 @@ def figures(root, store=None):
         schemas = {t['name']: t['description'] for t in agent.TOOL_SCHEMAS}
         if any(t not in schemas for t in tools):
             raise PageError(f'the hand router answers it with {tools}, a tool with no schema to describe it')
-        said = '; '.join(f'{_code(t)}, "{_cell(schemas[t].split(":")[0].rstrip("."))}" in its schema' for t in tools)
+        said = '; '.join(f'{_code(t)}, "{_cell(schemas[t].split(";")[0].rstrip("."))}" in its schema' for t in tools)
         out['hand.reading'] = (f'would answer it with {said}, rather than the ranking asked,' if tools else
                                f'would answer it as its {_code(hand.get("intent"))} card, not the ranking asked,')
     from . import semantic_parse
@@ -318,6 +320,9 @@ def figures(root, store=None):
     if set(levers) != set(LEVERS):
         raise PageError(f'the model holds the levers {levers}: the page defines {sorted(LEVERS)}')
     out['model.levers'] = ', '.join(f'{_code(lever)} ({LEVERS[lever]})' for lever in LEVERS)
+    own = sorted({(v, mdl.value_lever(name, v)) for name, d in mdl.dimensions.items() if d.get('value_levers') or d.get('external')
+                  for v in semantic.store_values(name, store, mdl) or [] if mdl.value_lever(name, v)})
+    out['model.value_levers'] = ', '.join(f'{_code(v)} is {_code(lever)}' for v, lever in own)
     if valid_kind := arguments['filters'].get('kind'):
         if valid_kind not in kinds:
             raise PageError(f'the records hold no stop kind {valid_kind}')
@@ -506,18 +511,20 @@ def figures(root, store=None):
     out['answer.total'] = _code(_number(data['value']))
     out['value.function'] = _fence(_function_source(root / 'evals/make_value_goldens.py', VALUE_FUNCTION), 'python')
     out['value.function_name'] = _code(VALUE_FUNCTION)
+    out['value.approx'] = _fence(_function_source(root / 'evals/make_value_goldens.py', 'approx'), 'python')
 
     # Verified examples: the oracle for this example, from the test file.
     oracle = EXAMPLE.replace('-', '_')
     out['oracle'] = _fence(_function_source(root / 'tests/test_examples.py', oracle), 'python')
     out['oracle.name'] = _code(oracle)
+    out['example.definition'] = f'"{_cell(example["definition"])}"'
     anchors = _constant(root / 'tests/test_examples.py', 'ANCHORS')
     out['oracle.anchors'] = ' and '.join(_code(a) for a in anchors)
     labels = {w['name']: w['label'] for w in mdl.spec['defaults']['relative_windows']}
     out['oracle.windows'] = ', '.join(f'{_code(w)} ({labels.get(w, w).lower()})' for w in [example['plan']['window'], *example.get('alternates', [])])
     stand_in = [w for w in mdl.spec['defaults']['relative_windows'] if w.get('interim') and w['period'] not in semantic.WINDOW_PERIODS]
     out['oracle.stand_in'] = (' '.join(f'The model does not read the {w["label"].lower()} yet, so the example\'s {_code(w["name"])} is asked in '
-                                       f'a stand-in window, here and in the test. The model file says: "{_cell(w["description"])}"' for w in stand_in)
+                                       f'a stand-in window, in the test and in the reading score. The model file says: "{_cell(w["description"])}"' for w in stand_in)
                               or 'Every window the example names is one the model reads.')
     # The oracle run here on the worked week, beside the example's own answer, compared as the test compares them.
     namespace = {'date': date}

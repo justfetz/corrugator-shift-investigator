@@ -275,7 +275,7 @@ def test_the_word_lists_and_the_hand_routers_tool_are_the_codes(page):
     assert [w.strip('"') for w in rank.split(', ')] == list(semantic_parse.RANK) and '"by"' not in rank
     assert [w.strip('"') for w in split.split(', ')] == list(semantic_parse.GROUP) and '"by"' in split
     schema = next(t['description'] for t in agent.TOOL_SCHEMAS if t['name'] == 'get_downtime_review')
-    assert f'would answer it with get_downtime_review, "{schema.split(":")[0]}" in its schema' in text
+    assert f'would answer it with get_downtime_review, "{schema.split(";")[0].rstrip(".")}" in its schema' in text
     assert 'a review of every stop reason' not in text
 
 
@@ -299,8 +299,8 @@ def test_the_terms_are_defined_from_the_code(page, store):
     text = text_of(page)
     assert 'the Window control on Day. The Window control picks the span' in text and '4-4-5 the 4-4-5 period' in text
     start, end, _, number, _ = fiscal_period(date.fromisoformat(SCORE_DAY))
-    assert f'is in P{number}, {start.strftime("%-d %B")} to {end.strftime("%-d %B %Y")}' in text
-    assert 'its anchor a day inside it' in text and 'lever says who controls the measure' in text
+    assert f'is in P{number}, {start.strftime("%A %-d %B")} to {end.strftime("%A %-d %B %Y")}' in text, 'its own dates, Monday to Sunday'
+    assert 'its anchor a day inside it' in text and 'lever says who controls the figure' in text and 'Scheduled is schedule-driven' in text
     for reason, word in (('Planned maintenance', 'planned maintenance is logged as its own kind, '), ('Power outage', 'a power outage as ')):
         (kind,) = [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ?', [reason], 10)]
         assert word + kind in text, reason

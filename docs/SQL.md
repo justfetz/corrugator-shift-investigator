@@ -4,7 +4,7 @@ This page follows one question from the words someone types to the SQL that runs
 
 Every code block, plan, bound value and result row below is produced when the docs are built, by the code the app runs: the offline router, the semantic model's validator and compiler, and the record store, over the synthetic records from {{store.first}} to {{store.last}}. The test blocks are read from the test files themselves. The page's source types none of them, and the build fails when a block cannot be rendered or no longer matches what the code does (`src/investigator/sqlpage.py` renders and checks them).
 
-Some words first. The **semantic model** ([its page](../src/investigator/semantic_model.json)) is one file that names what the plant measures (a **measure**, such as downtime minutes), how it can be sliced (a **dimension**, such as the stop reason) and which table and columns hold each (its `physical` block). A **plan** is a request in the model's terms: one measure, what it is split by, its filters, its window, its order and its limit. An **entity** is a kind of record, held in one table: a stop of the downtime log, a run setup, a reject line. A **card** is one answer as the app shows it, and a **step** is one tool call the answer made; the query box under each card shows every step's SQL. A **golden case** is a question with a written expectation that every test run checks (the [golden set](../evals/README.md)); most are asked on one default page, the **golden page**, and the records they read end on a fixed day, so their numbers never move. A **verified example** is one of the owner's own questions with its plan, checked against SQL written by hand ([below](#verified-examples-a-hand-written-sql-oracle)). A row's **receipt** is the count and the ids of the records it summed, with a link to those records ([below](#the-rows-that-come-back-and-their-receipt)).
+Some words first. The **semantic model** ([its page](../src/investigator/semantic_model.json)) is one file that names what the plant measures (a **measure**, such as downtime minutes), how it can be sliced (a **dimension**, such as the stop reason) and which table and columns hold each (its `physical` block). A **production day** is one date of the records' `production_date`: the plant runs Monday to Friday, so a week's production days are its weekdays. A **plan** is a request in the model's terms: one measure, what it is split by, its filters, its window, its order and its limit. An **entity** is a kind of record, held in one table: a stop of the downtime log, a run setup, a reject line. A **card** is one answer as the app shows it, and a **step** is one tool call the answer made; the query box under each card shows every step's SQL. A **golden case** is a question with a written expectation that every test run checks (the [golden set](../evals/README.md)); most are asked on one default page, the **golden page**, and the records they read end on a fixed day, so their numbers never move. A **verified example** is one of the owner's own questions with its plan, checked against SQL written by hand ([below](#verified-examples-a-hand-written-sql-oracle)). A row's **receipt** is the count and the ids of the records it summed, with a link to those records ([below](#the-rows-that-come-back-and-their-receipt)).
 
 ## The worked question
 
@@ -27,7 +27,7 @@ The router reads the words into this plan:
 
 The question's own words move it off the page's controls ([the scope comes first](ASKING.md#the-scope-comes-first)): "this week" is the Monday-to-Friday week of the selected day, and a quantity asked with no shift named is read over all shifts, so the plan's `shift` is null although the page shows shift {{page.shift}}.
 
-The records hold the stop kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and a power outage as {{kind.outage}}, so neither is a row of this answer. A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
+The records hold the stop kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and a power outage as {{kind.outage}}, so neither is a row of this answer; `Operator` is the crew's own stops (a missed splice, an order change). A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (`maintenance_pm_minutes`, maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
 
 The answer prints the reading under its findings, so a reader can see what was asked of the data before trusting a number:
 
@@ -42,7 +42,7 @@ The plan is the verified example {{example.id}} (the owner's {{example.question}
 Today every question typed in the question box is read offline, by deterministic code and never a model. `agent.parse_request` runs its readers in turn:
 
 - **The hand router** (`agent._parse_request`) reads it first, with rules written for the plant's common questions, and answers them through the fixed tools [below](#the-other-source-of-sql-the-fixed-tools).
-- **The semantic parser** (`semantic_parse.py`) then reads it into the model's own words: each measure's and dimension's name, label and synonyms, the values the records hold, and closed tables of ranking words ({{words.rank}}) and split words ({{words.split}}), the parser's own lists (`RANK` and `GROUP` in `semantic_parse.py`). When it uses every word of the question, and the hand router refused it or answered a different question, the parser's plan replaces the hand router's answer. Here the hand router alone {{hand.reading}} so the parser's plan replaces it.
+- **The semantic parser** (`semantic_parse.py`) then reads it into the model's own words: each measure's and dimension's name, label and synonyms, the values the records hold, and closed tables of ranking words ({{words.rank}}) and split words ({{words.split}}), the parser's own lists (`RANK` and `GROUP` in `semantic_parse.py`); a dimension's word said in the plural beside a ranking word, "reasons" here, is the split too. When it uses every word of the question, and the hand router refused it or answered a different question, the parser's plan replaces the hand router's answer. Here the hand router alone {{hand.reading}} so the parser's plan replaces it.
 
 A model takes part only when a visitor asks for one: **the analyst** ("Ask the analyst" under a card) is a model that chooses fixed tools and their arguments from their schemas, writes a narrative over their rows, and never writes SQL. After [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172) a model also reads the questions neither offline reader can: it writes the same plan, as JSON, and never SQL or a figure. Code validates that plan exactly as below (one retry with the refusal's reason, then a refusal), and the compiler and the store compute every number. The plan is also the address, so a reload replays the answer with no model call.
 
@@ -66,7 +66,7 @@ The compiler writes SQL only from the model file. The measure:
 
 {{model.measure}}
 
-`agg` is how its records are aggregated, and `lever` says who controls the measure, which the answers keep apart: {{model.levers}}.
+`agg` is how its records are aggregated, and `lever` says who controls the figure, which the answers keep apart: {{model.levers}}. A measure's `lever` is its default; a value can carry its own, which a row or a filter of that value takes ({{model.value_levers}}), and that is how a card sets planned maintenance and a power outage apart from the reasons production controls.
 
 The dimensions the plan names, the split and the filter:
 
@@ -80,27 +80,29 @@ Each piece of the plan becomes a piece of SQL. The compiler aliases the entity's
 
 {{pieces}}
 
-The SQL is DuckDB's (the store is an in-memory DuckDB database). Some of its forms may be new to a reader of other dialects: `GROUP BY ALL` groups by every selected column that is not an aggregate; `list(DISTINCT … ORDER BY …)` collects the distinct ids, sorted, and the slice after it keeps the first of them (a list's first item is at position one); and `/` divides as decimals, not whole numbers, so the minutes keep their fractions. The build checks that each of these forms, like each piece in the table above, is in the statements below. The physical names, the expressions and the functions an expression may use are checked when the model loads, so a name that no table holds never reaches a statement.
+The SQL is DuckDB's (the store is an in-memory DuckDB database). Some of its forms may be new to a reader of other dialects: `GROUP BY ALL` groups by every selected column that is not an aggregate; `list(DISTINCT … ORDER BY …)` collects the distinct ids, sorted, and the slice after it keeps the first of them, both ends included (a list's first item is at position one); and `/` divides the `seconds` column, stored as floating point, so the minutes are binary floating point and keep their fractions (hence the long decimals below). The build checks that each of these forms, like each piece in the table above, is in the statements below. The physical names, the expressions and the functions an expression may use are checked when the model loads, so a name that no table holds never reaches a statement.
 
 ### The compiled statements and their bound values
 
-`semantic.compile_query` returns these statements for the validated plan, exactly as below, in order: {{compiled.count_words}}. The first lists the rows, each with its share of the split's total and the number of groups; the second is the total over every row, not only those listed.
+`semantic.compile_query` returns these statements for the validated plan, exactly as below, in order: {{compiled.count_words}}. The first lists the rows, each with its share of the split's total and, in its column `groups`, the number of rows the split has; the second is the total over every row, not only those listed.
 
 {{compiled}}
 
 {{compiled.limit}}
 
-Beside them, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table from the example's definition that never calls the compiler. The test compares them on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
+Beside them, the same rows written by hand: the oracle {{oracle.name}}, from `tests/test_examples.py`, a query over the store's own `stops` table that never calls the compiler, written from the example's definition, {{example.definition}}. `q` runs one query on the store and returns its rows, and `a` and `b` are the window's first and last days. The test compares the oracle with the example on each page it runs ([how](#verified-examples-a-hand-written-sql-oracle)), and the build compares them on the worked week:
 
 {{oracle}}
 
 {{oracle.rows}}
 
+The example's side is its answer through the compiler (`examples.run_example`): its value is the rows statement above, and its stops and minutes per stop come from more semantic queries over the same split, one per measure it reads beside. The pairs can differ in the last digits: the compiler divides each stop's seconds before summing, the oracle divides the sum, and the test's tolerance covers that.
+
 Each value the plan carries, the window's dates, the filter's value and the limit, is a bound parameter (`?`), never pasted into the SQL text:
 
 - A value typed in a question or a URL cannot change what the statement does; the statement's text depends only on the plan's shape.
 - The names in the text, the table, the columns and the expressions, come only from the model file, which a visitor cannot touch.
-- The same text runs for any week or any reason, so a check of the text holds for every value bound into it.
+- The same text runs for any week or any stop kind, so a check of the text holds for every value bound into it (a filter on another dimension adds its own `AND … = ?`, a different text).
 
 `semantic.run` executes the statements on the store under its lock, its time cap and its row cap and, when every row of a sum is listed, refuses the answer if those rows do not add up to the total statement's value. The answer's query box shows the SQL it ran, which the build checks is the statements above, joined:
 
@@ -140,11 +142,11 @@ It runs once for each week the answer sets side by side:
 
 {{fixed.parameters}}
 
-and the tool orders the rows, computes each share in Python and puts the week before's minutes beside each row:
+and the tool orders the rows, computes each share in Python, rounds the minutes as it lists them (hence their shorter figures) and puts the week before's minutes beside each row. It reads every stop kind (its statement has no kind filter), so its rows are the whole week's stops, not the maintenance minutes above:
 
 {{fixed.rows}}
 
-The tool's rows keep every reason in minutes order, {{fixed.first}} among them. The fixed tools came first and answer most questions with the owner's own shapes, the bands and the money among them, and the card sets planned maintenance apart from the reason it leads with:
+The tool's rows keep every reason in minutes order, {{fixed.first}} among them. The fixed tools came first and answer most questions with the owner's own shapes, the bands and the money among them, and the card sets planned maintenance apart from the reason it leads with (its dollars are the minutes priced at the named machine rate, [the cost model](COST_MODEL.md)):
 
 {{fixed.card}}
 
@@ -180,7 +182,9 @@ The case {{value.id}} asks the worked week's maintenance minutes split by board 
 
 {{value.arguments}}
 
-Its expected values. `$` is the result as a whole: its value, its records and `groups`, the number of rows the split has. A count is exact; a figure the compiler leaves unrounded carries a tolerance for floating-point noise only, set by `approx` in the script:
+Its expected values. `$` is the result as a whole: its value, its records and `groups`, the number of rows the split has. A count is exact; a figure the compiler leaves unrounded carries a tolerance for floating-point noise only, set by `approx` in the script, which also rounds the expected value:
+
+{{value.approx}}
 
 {{value.expect}}
 
@@ -202,7 +206,7 @@ The worked question is the example {{example.id}}:
 
 Its oracle, {{oracle.name}}, is shown [beside the compiled statements](#the-compiled-statements-and-their-bound-values). Besides the plan's own measure, the example reads {{oracle.beside}} beside each row (the owner's rule for ranking stop reasons), each as a semantic query of its own over the same split, and the oracle computes them too: its `stops` is matched to the example's stops (each reason's `source_count` above), its `minutes_per_stop` to the example's minutes per stop.
 
-The test runs it in the example's own window and each alternate, the windows the owner's rule for an unsaid window puts beside it ({{oracle.windows}}), on each of the pages {{oracle.anchors}}, so a definition that holds in one window and not another fails. {{oracle.stand_in}}
+The example names its window by name (the semantic model's `relative_windows`, each a `{period, anchor}` window of the page's day), not as the plan's object. The test runs it in the example's own window and each alternate, the windows the owner's rule for a question that names none (`no_window` in the model's `defaults`) puts beside it ({{oracle.windows}}), on each of the pages {{oracle.anchors}}, so a definition that holds in one window and not another fails. {{oracle.stand_in}}
 
 The build runs the same oracle on the worked week and compares it with the example's answer the way the test does, so the page fails to build when they disagree (the table beside the compiled statements).
 
@@ -224,7 +228,7 @@ Each verified example carries the owner's own words and a set of rewordings. The
 
 {{score.rows}}
 
-A wording asked in a window the model does not read yet is answered in a stand-in window and reported apart, never counted as a pass.
+A wording asked in a window the model does not read yet is marked as asked in a stand-in window, whatever the router made of it, and is never counted as a pass: its example's plan can only be read there, so the reading cannot be scored.
 
 ### What each layer cannot catch
 
