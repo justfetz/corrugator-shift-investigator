@@ -500,7 +500,9 @@ def figures(root, store=None):
                              f'and each ranked row finds its value.')
         # every row of the worked answer has records under the filter (largest first lists none without), and each row's stops are its
         # own records (gap 2: a fewest-first ranking lists reasons with no stop, whose values beside read none and no value)
-        if any(not row['source_count'] or row.get('beside_stops', row['source_count']) != row['source_count'] for row in data['rows']):
+        if not {'stops', 'minutes_per_stop'} <= set(beside):
+            raise PageError(f'the answer reads {beside} beside its rows: the page says each row\'s stops and minutes per stop')
+        if any(not row['source_count'] or row['beside_stops'] != row['source_count'] for row in data['rows']):
             raise PageError('a row of the worked answer has no stop under the filter, or its stops beside it are not its own records')
         if not ({'count'} <= set(semantic.ADDITIVE) and 'ratio' not in semantic.ADDITIVE):
             raise PageError('a reason with no stop no longer reads none for a count and no value for a ratio beside the ranking')
