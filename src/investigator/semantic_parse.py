@@ -2508,13 +2508,14 @@ def covers(request, reading, context=None, store=None):
         if hand is not None and hand != (q.window['period'], q.window['anchor']) and intent not in ('period_quantity', 'period_stops', 'period_trend'):
             return False
         if intent == 'period_waste' and hand is not None and hand[0] == 'month' and hand[1] != context.production_day \
-                and not ('month with its year' in reading.cues and hand[1][:7] == context.production_day[:7] and not _asked(reading)
-                         and semantic.model().measures[q.measure]['agg'] != 'priced'):
+                and not ('month with its year' in reading.cues and hand[1][:7] == context.production_day[:7]
+                         and (not _asked(reading) or _whole_waste(reading)) and semantic.model().measures[q.measure]['agg'] != 'priced'):
             return False   # a month named ("trim in August"): the semantic model's answer, as before the waste breakdown read the month
                            # (PR #186, round 2); the breakdown answers a month named only when the reading is not complete, or when it
                            # is said with its year and holds the selected day ("trim September 2026" from 14 September: the card main
-                           # gave, as for "trim this month"; round 3, item 3), unless it asks a quantity or a price ("how much trim
-                           # September 2026", "trim cost September 2026": the measure asked, as at 23e777d). "Trim in September", "trim
+                           # gave, as for "trim this month"; round 3, item 3), unless it asks a quantity or a price of one line ("how
+                           # much trim September 2026", "trim cost September 2026": the measure asked, as at 23e777d); "how much waste
+                           # September 2026" asks every line, the card (main's, as for "how much waste this month"). "Trim in September", "trim
                            # cost in September" and "is it bond or warp in September" keep main's answers, the measure asked (the
                            # reviewer's check of round 3)
         if q.window['period'] == semantic.YTD and (hand is None or hand[0] != semantic.YTD):

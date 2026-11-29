@@ -27598,6 +27598,38 @@
    }
   },
   {
+   "id": "top-n-month-with-its-year-whole-waste-is-the-card",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "how much waste September 2026",
+   "note": "Issue #185, the reviewer subagent's re-check of 8836e5f (round 3 of PR #186, item 3): a bare 'waste' asked as a quantity of the month with its year asks every waste line, the breakdown's card, as main answers it and as 'how much waste this month' is. 23e777d and 8836e5f answered the dry-end rejects alone (1,661,224.4 sq ft).",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=waste&window=2026-09",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_waste_breakdown",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-01"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_waste_breakdown",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*3\\.49%\\*\\* of gross in side trim, the largest waste · previous 3\\.12%, \\+0\\.37 points · \\$312,288"
+    ]
+   }
+  },
+  {
    "id": "top-n-ptd-levers-stay-refused",
    "type": "refusal",
    "mode": "offline",

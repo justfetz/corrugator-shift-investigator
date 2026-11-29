@@ -525,8 +525,9 @@ def test_every_routing_case_records_its_canonical_url_and_the_runner_asserts_it(
     # it missed, guards where it lost the month 161eabb read, and the coordinator's questions asked under All) + its re-check, 4
     # + round 3's regressions, 10 (the default ranking's stops and minutes per stop, 2; the priced Pareto card, 5; the money cards
     # asked over the period to date, 3; the named month that holds the selected day re-pins round 2's two cases) + the reviewer's check
-    # of that round, 5 (a month said without its year, and a quantity or a price asked of one with it, keep the measure asked)
-    assert len(routing) == 707 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
+    # of that round, 5 (a month said without its year, and a quantity or a price asked of one with it, keep the measure asked) + its
+    # re-check, 1 (a bare "waste" asked of the month with its year is every line, the card)
+    assert len(routing) == 708 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
     case = copy.deepcopy(next(c for c in CASES if c['id'] == 'why-slow'))
     outcome, failures, note, _ = golden.run_case(case)
     assert outcome == 'pass' and 'URL' in note and golden.URL_MS[case['id']] > 0, (failures, note)
