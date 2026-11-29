@@ -2070,8 +2070,10 @@ class SemanticAnswer:
         notes = [total] if total else []
         if data.get('by_shift'):
             # each shift beside the total (issue #172, the owner's no-window default): its own statement's rows, in shift order
+            # no bold figure and so no citation: a cited line carries its bold figure (the receipts' rule); the shifts' statement is on
+            # the step's receipt (its SQL and parameters)
             notes.append('Each shift, beside the total: ' + ' · '.join(
-                f'{r["label"]} ' + ''.join(semantic_figure(r['value'], unit)) for r in data['by_shift']) + f' {ref(result)}')
+                f'{r["label"]} ' + ''.join(semantic_figure(r['value'], unit)) for r in data['by_shift']) + '.')
         # "Read as: ..." leads the answer (issue #172, PR 1): what was asked of the data, from the validated query, before any figure
         reading = self.read_as(data, wp)
         notes += [self.cut_note(data)] if data.get('cut_by') else []
