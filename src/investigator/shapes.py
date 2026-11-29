@@ -2068,7 +2068,12 @@ class SemanticAnswer:
         if apart:
             bullets += [label] + [self.row_line(result, i, data['rows'][i]) for i in apart]
         notes = [total] if total else []
-        notes.append(self.read_as(data, wp))
+        if data.get('by_shift'):
+            # each shift beside the total (issue #172, the owner's no-window default): its own statement's rows, in shift order
+            notes.append('Each shift, beside the total: ' + ' · '.join(
+                f'{r["label"]} ' + ''.join(semantic_figure(r['value'], unit)) for r in data['by_shift']) + f' {ref(result)}')
+        # "Read as: ..." leads the answer (issue #172, PR 1): what was asked of the data, from the validated query, before any figure
+        reading = self.read_as(data, wp)
         notes += [self.cut_note(data)] if data.get('cut_by') else []
         if data['window']['coverage'] != 'complete':
             notes.append(f'The window is incomplete (coverage {data["window"]["coverage"]}): observed values only, and rankings are withheld.')
@@ -2092,7 +2097,7 @@ class SemanticAnswer:
             notes.append(f'{data["provenance"]} {data["cost_note"]}')
         notes.append('Each row lists the records it sums (source_ids) and their count; the query holds the SQL and its parameters.')
         looks = self.looks(data)
-        return [head, *bullets, *notes] + ([LOOK, *looks] if looks else [])
+        return [reading, head, *bullets, *notes] + ([LOOK, *looks] if looks else [])
 
     @staticmethod
     def apart(data):
@@ -2204,7 +2209,13 @@ class SemanticAnswer:
         if default:
             # issue #185: a ranking of a dimension by the measure the model ranks it by when none is named
             parts.append(f'ranked by {default} (the plant\'s default)')
-        parts += [data['window']['label'], f'shift {data["shift"]}' if data.get('shift') else 'all shifts']
+        label = data['window']['label']
+        if self.lead.get('window_default'):
+            # the owner's no-window default (issue #172, 2026-11-28): stated, so the reader sees the window was not asked
+            label += ' (the question names no window: the week before, the plant\'s default)'
+        parts += [label, f'shift {data["shift"]}' if data.get('shift') else 'all shifts']
+        if data['query'].get('each_shift'):
+            parts.append('each shift beside the total')
         if self.lead.get('rank'):
             parts.append(('largest' if self.lead['rank'] == 'most' else 'smallest') + ' first')
         limit = data['query'].get('limit')

@@ -29875,6 +29875,42 @@
     "raises": "^'5' asks for a subset"
    },
    "note": "Issue #185, the coordinator's catch-up comment on PR #186 at 161eabb, part 2, the reviewer subagent's re-check of 25145f5: a ranking's count ('the 5 longest') is no day: refused as at 161eabb and as 'stops in August, the 5 longest'; 25145f5 answered the selected day."
+  },
+  {
+   "id": "read-as-leads-the-worked-ranking",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "top 5 maintenance downtime reasons this week",
+   "note": "Issue #172, PR 1 of 2, part 2 (the coordinator's comment 7256953477): 'Read as: ...' leads every semantic answer, built from the validated query, so a reader sees what was asked of the data before a figure. On main it came after the findings and the total.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=downtime_minutes&window=week&by=reason&rank=most&top=5&kind=Maintenance",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "first_section_match": "^Read as: downtime in min, stop kind Maintenance by stop reason, Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, largest first, top 5\\.$",
+    "sections_match": [
+     "^Knife / slitter jam had the most downtime, stop kind Maintenance this week: \\*\\*35\\.08 min\\*\\* \\(query 1 · row 0\\)$"
+    ]
+   }
+  },
+  {
+   "id": "read-as-leads-an-address",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "url": "/corr/1/day/2026-09-14?measure=semantic&m=setups&window=week&by=shift",
+   "note": "Issue #172, PR 1 of 2, part 2: an address replays its reading too, and the reading leads the card as it does a typed question's.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=setups&window=week&by=shift",
+    "status": "complete",
+    "first_section_match": "^Read as: setups by shift, Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts\\.$",
+    "sections_match": [
+     "^Setups this week: \\*\\*577 setups\\*\\* \\(query 1\\)$"
+    ]
+   }
   }
  ]
 }

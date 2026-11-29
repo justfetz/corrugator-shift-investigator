@@ -1413,6 +1413,11 @@ def expectations(expect, result):
     for pattern in ([expect['sections_match']] if isinstance(expect.get('sections_match'), str) else expect.get('sections_match', [])):
         if not any(re.search(pattern, s, re.I) for s in result['sections']):
             failures.append(f'no section matches /{pattern}/')
+    if 'first_section_match' in expect:
+        # what the answer leads with (issue #172, PR 1: "Read as: ..." leads every semantic answer): its first section, word for word
+        first = (result.get('sections') or [''])[0]
+        if not re.search(expect['first_section_match'], first, re.I):
+            failures.append(f'first section {first[:70]!r} does not match /{expect["first_section_match"]}/')
     if 'shape' in expect:
         failures.extend(shape_failures(expect['shape'], result['sections']))
     if 'sections_not_match' in expect:
