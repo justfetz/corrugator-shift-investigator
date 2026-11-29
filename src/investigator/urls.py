@@ -657,9 +657,10 @@ def _semantic(fields, context, window, shifts, store):
                                    compare='previous' if compare else None, order=order, limit=limit, shift=shift, share=share,
                                    each_shift='each' in fields)
     query = semantic.validate(query, store)
-    if lead.get('window_default') and query.window['period'] != 'week':
+    if lead.get('window_default') and (query.window['period'] != 'week' or 'window' in fields or getattr(context, 'period', 'day') != 'week'):
         # the owner's no-window default is a Mon-Fri week (issue #172): the mark says so of that window and of no other
-        raise ValueError('default=window marks the owner\'s no-window default, the previous Mon-Fri week: it goes with a week window')
+        raise ValueError('default=window marks the owner\'s no-window default, the previous Mon-Fri week: it goes on a /week/ page, '
+                         'with no window= field')
     if lead.get('shares') and semantic.model().measures[query.measure]['agg'] not in semantic.ADDITIVE:
         raise ValueError('share=each reads each row of a single by= dimension as its share of the total, for a count or a sum')
     if 'vs' in fields:   # two values of the split compared: the card leads with both (the review of PR #155)

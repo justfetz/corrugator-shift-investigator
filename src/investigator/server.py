@@ -237,6 +237,9 @@ class Workbench:
             raise ValueError('READBACK_PLANNER is 0 or 1')
         if switch != '1' or 'anthropic' not in self.live_modes:
             return None
+        from .anthropic_provider import ANALYST_THINKING
+        if ANALYST_THINKING.get(self.anthropic_model) != {'type': 'disabled'}:
+            return None   # the planner reads at temperature 0, which needs thinking off: a model that cannot turn it off gets none
         from .openai_provider import Budget, ProviderError
         from .readback import ReadBack, anthropic_client
         call = anthropic_client(os.environ['ANTHROPIC_API_KEY'], Budget(Path(self.guards.ledger)), self.anthropic_model)

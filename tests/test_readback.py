@@ -386,3 +386,27 @@ def test_q_answers_a_clarifying_question_with_its_readings_and_no_number(store, 
     assert error.value.code == 400 and body['error'] == 'By minutes or by stops?'
     assert [r['url'].split('?')[0] for r in body['readings']] == ['/corr/1/week/2026-09-07'] * 2
     assert all(r['url'].endswith('each=shift&default=window') and r['read_as'] for r in body['readings'])
+
+
+def test_the_reviewers_recheck_rates_windows_models_and_the_default_mark(store, monkeypatch):
+    """The reviewer's re-check of 0c09dbc: a cached reading never carries one visitor's rates to another; the window written must
+    be the one the words name; no planner on a model whose thinking cannot be turned off (temperature 0); default=window only on
+    the /week/ page the planner writes."""
+    from investigator.cost_model import parse_rates
+    from investigator.server import Workbench
+    double = ScriptedTestDouble(query(), query())
+    planner = readback.ReadBack(store, client=double)
+    priced = Context('2026-09-14', 2, scope='shift', period='day', rates=parse_rates('paper:55,margin:40'))
+    first = planner.read(REFUSED, priced)
+    second = planner.read(REFUSED, PAGE)
+    assert 'rates=' in first['url'] and 'rates=' not in second['url'] and not second['context'].rates and second['calls'] == 1
+    wrong = query(group_by=['place'], window='this_week')
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(wrong, wrong)).read(NO_WINDOW + ' last week', PAGE)
+    assert reading['kind'] == 'refused' and 'the question names "last week", 2026-09-07 to 2026-09-11: write that window' in reading['reason']
+    monkeypatch.setenv('READBACK_PLANNER', '1')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
+    monkeypatch.setenv('ANTHROPIC_MODEL', 'claude-sonnet-5-5')
+    assert Workbench(store=store).readback is None, 'its thinking cannot be turned off, so it cannot read at temperature 0'
+    with pytest.raises(ValueError, match='default=window marks'):
+        resolve_url('/corr/1/day/2026-09-14?measure=semantic&m=stops&window=week&default=window', store)
+    assert resolve_url('/corr/1/week/2026-09-07?measure=semantic&m=stops&default=window', store)['request']['lead'] == {'window_default': True}

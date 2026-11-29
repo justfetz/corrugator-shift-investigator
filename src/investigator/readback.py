@@ -73,7 +73,10 @@ def _words(text):
 
 
 def page_of(context):
-    return (context.production_day, context.shift, getattr(context, 'scope', 'shift'), getattr(context, 'period', 'day'))
+    """The page a reading is made on, the cache's key: its day, shift, scope, Window control and the visitor's rates (a reading's
+    address carries the rates, so one visitor's never reach another's answer)."""
+    return (context.production_day, context.shift, getattr(context, 'scope', 'shift'), getattr(context, 'period', 'day'),
+            tuple(sorted((getattr(context, 'rates', None) or {}).items())))
 
 
 def confirmed(examples):
@@ -176,6 +179,32 @@ def _text(value, what):
     if TYPED_NUMBER.search(value):
         raise Unread(f'{what} holds a number: write no figure, the code computes every number')
     return value.strip()
+
+
+def window_named(question, day, mdl):
+    """The (first, last) dates of the window a question's words name, read on the page's day, or None when the words name none
+    or one this check does not place: "last week" and its kin (the window before the page's), "this week" (the page's own), a
+    month by name (the latest one on or before the day), the year to date."""
+    from datetime import date as day_of
+    from . import semantic_parse
+    from .record_store import parse_window, previous_window
+    lower = agent.correct_typos(agent.read_shorthand(str(question).lower()))
+    if re.search(semantic_parse.ytd_pattern(mdl), lower):
+        return (day_of(int(day[:4]), 1, 1), day_of.fromisoformat(day))
+    relative = agent.relative_window(lower)
+    if relative:
+        _, _, start, end = parse_window({'period': relative[1], 'anchor': day})
+        return previous_window(relative[1], start, end)
+    this = re.search(r"\b(?:this|current)\s+(?:production\s+)?(day|week|month|(?:accounting\s+|fiscal\s+|4-4-5\s+)?period)\b", lower)
+    if this:
+        grain = 'fiscal' if 'period' in this[1] else this[1]
+        return tuple(parse_window({'period': grain, 'anchor': day})[2:])
+    month = re.search(rf"\b{agent.MONTH_WORDS}\b", lower)
+    if month:
+        number = agent.MONTH_NAMES[month[1]]
+        year = int(day[:4]) - (1 if number > int(day[5:7]) else 0)
+        return tuple(parse_window({'period': 'month', 'anchor': f'{year:04d}-{number:02d}-01'})[2:])
+    return None
 
 
 def window_words(question, mdl):
@@ -316,6 +345,18 @@ class ReadBack:
                 window, _ = semantic.relative_window(window, day, self.mdl)
             except (ValueError, KeyError) as exc:
                 raise Unread(f'window {window!r} is not a relative window of the model: {exc}') from None
+        if not confirmed and said:
+            named_dates = window_named(question, day, self.mdl)
+            if named_dates is not None and isinstance(window, dict):
+                from .record_store import parse_window
+                try:
+                    written = (date(int(day[:4]), 1, 1), date.fromisoformat(day)) if window.get('period') == semantic.YTD and window.get('anchor') == day \
+                        else tuple(parse_window(window)[2:])
+                except (ValueError, KeyError, TypeError) as exc:
+                    raise Unread(f'the window {window!r} is not one the model reads: {exc}') from None
+                if tuple(written) != tuple(named_dates):
+                    raise Unread(f'the question names "{said}", {named_dates[0].isoformat()} to {named_dates[1].isoformat()}: '
+                                 'write that window')
         try:
             priced = self.mdl.measures[semantic.resolve_measure(query['measure'], self.mdl)]['agg'] == 'priced'
         except semantic.SemanticError as exc:
