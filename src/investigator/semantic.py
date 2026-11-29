@@ -347,6 +347,16 @@ class Model:
                 raise ValueError(f'semantic model: dimension {name} lists a default top that is not a whole number from 1 to {MAX_LIMIT}')
             if not all(isinstance(w, str) and w.strip() for w in rank_by.get('words', [])):
                 raise ValueError(f'semantic model: dimension {name} names a ranking word that is not text')
+            # the measures read beside each row of that ranking (the owner's reason_ranking: each stop reason's stops and minutes per
+            # stop beside its minutes; round 3 of PR #186, item 1): measures of the ranked measure's own records that the dimension slices
+            if not isinstance(rank_by.get('share', False), bool):
+                raise ValueError(f'semantic model: dimension {name} says share beside its default ranking as something other than true or false')
+            for beside in rank_by.get('beside', []):
+                if beside not in self.measures or beside == rank_by['measure'] or self.measures[beside]['agg'] == 'priced' \
+                        or self.measures[beside].get('filter') \
+                        or self.measure_entities(beside)[0] != self.measure_entities(rank_by['measure'])[0]:
+                    raise ValueError(f'semantic model: dimension {name} reads {beside!r} beside its default ranking, which is not an '
+                                     f'unfiltered, unpriced measure of the records {rank_by["measure"]} counts')
         periods = [p['name'] for p in (self.spec.get('windows') or {}).get('periods', [])]
         if periods != list(WINDOW_PERIODS):
             raise ValueError('semantic model: the windows block lists the periods ' + ', '.join(WINDOW_PERIODS) + ', in that order')
@@ -1428,6 +1438,16 @@ def set_apart(entity, row_lever, lever):
     return entity == 'stop' and row_lever in SET_APART and row_lever != lever
 
 
+def beside_of(mdl, query):
+    """The measures read beside each row of a ranking of one dimension by the measure the model ranks it by (its `rank_by`
+    `beside`): the owner's reason_ranking default, each stop reason's stops and minutes per stop beside its downtime minutes (round 3
+    of PR #186, item 1). The query carries no field for them, so a question and its address read the same; () for any other query."""
+    if len(query.group_by) != 1 or query.order not in ('value', 'value_asc'):
+        return ()
+    rank_by = mdl.dimensions[query.group_by[0]].get('rank_by') or {}
+    return tuple(rank_by.get('beside', ())) if rank_by.get('measure') == query.measure else ()
+
+
 def apart_slack(mdl, query):
     """How many rows beyond its limit a ranking of stops by one dimension reads: the values of that dimension a ranking sets apart
     (planned maintenance and a power outage among the stop reasons), so its limit counts the rows it ranks and the ones set apart are
@@ -1607,6 +1627,23 @@ def run(query, store, rates=None, mdl=None):
             # below the rows listed, or no records at all (a zero row: its share is DuckDB's coalesce to zero)
             rows.append(build(fetched['share'][0]))
             share_row = len(rows) - 1
+    beside = beside_of(mdl, query)
+    for name in beside:
+        # each row's value of a measure read beside the ranking, from a statement of its own over the same records, split the same
+        # way (its SQL and parameters on the receipt); a row whose slice it recorded nothing for reads a recorded zero for a count or
+        # a sum and no value for a ratio, as the verified examples read it (examples.py)
+        sub = validate({**{k: v for k, v in query.to_arguments().items() if k != 'share'}, 'measure': name, 'compare': None,
+                        'order': 'dimension', 'limit': MAX_LIMIT}, store, mdl)
+        statement = next(s for s in compile_query(sub, mdl, bounds=(store._first, store._last)).statements if s.name == 'groups')
+        got = _fetch(store, statement.sql, statement.params, MAX_LIMIT + 1)
+        if len(got) > MAX_LIMIT:
+            raise SemanticError(f'{mdl.measures[name]["label"]} beside the ranking has more rows than one request lists')
+        trace['sql'].append(statement.sql)
+        trace['parameters'].append([_plain(p) for p in statement.params])
+        values = {_plain(r['d0']): r['value'] for r in got}
+        empty = 0 if mdl.measures[name]['agg'] in ADDITIVE else None
+        for row in rows:
+            row[f'beside_{name}'] = values.get(row[query.group_by[0]], empty)
     data = {'tool': TOOL, 'measure': query.measure, 'label': m['label'], 'unit': m['unit'], 'agg': m['agg'],
             'definition': m['description'], 'entity': mdl.measure_entities(query.measure)[0], 'group_by': list(query.group_by),
             'lever': _lever(mdl, query.measure, {}, query.filters),
@@ -1621,6 +1658,8 @@ def run(query, store, rates=None, mdl=None):
             'limit': query.limit}   # the rows asked (a card's "top 5" is this figure, issue #185)
     if query.share is not None:
         data['share_row'] = share_row   # the index of the asked value's row (the last when the limit or no records left it out)
+    if beside:
+        data['beside'] = list(beside)   # each row's `beside_<measure>` (the owner's reason_ranking: stops and minutes per stop)
     for key in ('value', 'numerator', 'denominator', 'quantity'):
         if key in total:
             data[key] = total[key]
@@ -1886,13 +1925,15 @@ def model_markdown(text=None):
             'reasons by stops"), and the dimension\'s own words never name one ("top stop reasons" rank by the default too, PR #186); '
             'the ranking words beside are read as the ranking. N counts the rows a ranking ranks: a ranking of stops shows planned '
             'maintenance and a power outage apart beside them (`apart_slack`).', '',
-            '| Dimension | Ranked by | Top N when unsaid | Ranking words | Why |', '| --- | --- | --- | --- | --- |']
+            '| Dimension | Ranked by | Top N when unsaid | Beside each row | Ranking words | Why |', '| --- | --- | --- | --- | --- | --- |']
     for d in dims:
         rank_by = d.get('rank_by')
         if rank_by:
+            # each row's share and the measures read beside it (`beside_of`: the defaults block's reason_ranking, round 3 of PR #186)
+            beside = (['its share of the total'] if rank_by.get('share') else []) + [f'`{b}`' for b in rank_by.get('beside', [])]
             out.append(f'| `{d["name"]}` | `{rank_by["measure"]}` ({_cell(measures[rank_by["measure"]]["label"].lower())} in '
-                       f'{_cell(measures[rank_by["measure"]]["unit"])}) | {rank_by["top"]} | {_cell(", ".join(rank_by.get("words", [])))} | '
-                       f'{_cell(rank_by.get("description", ""))} |')
+                       f'{_cell(measures[rank_by["measure"]]["unit"])}) | {rank_by["top"]} | {_cell(", ".join(beside))} | '
+                       f'{_cell(", ".join(rank_by.get("words", [])))} | {_cell(rank_by.get("description", ""))} |')
     windows = spec['windows']
     out += ['', '## Windows', '', windows['about'], '',
             'A window is `{"period": <name>, "anchor": "YYYY-MM-DD"}`; the address names it with the path\'s grain or `window=` '

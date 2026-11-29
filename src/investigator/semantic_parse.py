@@ -237,6 +237,8 @@ class Reading:
     verb: str = None       # the verb the parser does not read ("took", "spent"): route refuses naming it unless the hand route covers the rest
     default_top: bool = False   # the rows a ranking lists are the dimension's default top N (issue #185: "top reasons" is the top 5)
     top_said: bool = False      # "top N" said: the card says "top N" whatever N, the default limit's 25 too (review of PR #186, item 3)
+    named_ranking: bool = False  # the ranking is said by the dimension's own word alone ("the downtime pareto"): the priced Pareto card
+                                 # answers it wherever it applies the rest (round 3 of PR #186, item 2)
     bare_rest: object = None    # a bare "versus previous" refused: the reading of the rest of the question (route, _reads_previous)
     # What a question it offers keeps (_answers_as_offered): the window the question's words name, the values it narrowed by and the
     # one shift it named, as far as the reading got before it refused
@@ -817,9 +819,12 @@ def _read(reading, text, context, store, mdl):
             said = words if span else unread[0].strip()
             offers = _unread_offers(reading, agent.correct_typos(text.lower()),
                                     r'\b' + r'[\s-]+'.join(re.escape(t) for t in re.split(r'[\s-]+', said)) + r'\b', context, store, mdl)
-        if words.lower() in {w['label'].lower() for name, w in mdl.windows.items() if name in semantic.TO_DATE}:
+        if re.sub(r'[\s-]+', ' ', words.lower()) in {w['label'].lower() for name, w in mdl.windows.items() if name in semantic.TO_DATE}:
             # the period to date is a window of the model since #189, which the verified examples read and this parser does not yet
-            # (issue #172): never "not a window the semantic model reads" (the reviewer subagent's check of the catch-up with main)
+            # (issue #172): never "not a window the semantic model reads" (the reviewer subagent's check of the catch-up with main);
+            # "period-to-date" said with hyphens is the same window. Refused over any hand route but a money card's, which states its
+            # own period to date (route: round 3 of PR #186, item 4)
+            reading.cues.add('to date unread')
             raise Refused(f"'{words}' is a window the semantic model holds that the offline router does not read yet (issue #172): "
                           f"{WINDOWS_READ.replace('the windows are', 'the windows it reads are')}", offers)
         raise Refused(f"'{words}' is not a window the semantic model reads: {WINDOWS_READ}", offers)
@@ -1838,7 +1843,8 @@ def _assign(reading, items, mdl, store, a, context):
         else:
             leftover.append(item.words)
     # ---- a ranking word of the model that names its dimension ("maintenance pareto": the stop reasons ranked, issue #185), when the
-    # question splits by nothing else
+    # question splits by nothing else; said with no other ranking word, it is the Pareto's own name (covers)
+    reading.named_ranking = bool(ranked_by) and a['rank'] is None and not a['top_said']
     for dim in ranked_by:
         if not group_by:
             group_by.append(dim)
@@ -2390,6 +2396,9 @@ NEVER_PREEMPT = ('period_quantity', 'period_stops', 'period_trend', 'period_spee
 # The hand routes that read a window the semantic model does not read in their own words, so a refusal of those words never stands over
 # them: #113's quantity routes (every word consumed: "how many stops this week and last week") and the trend ("over the last eight weeks")
 WINDOW_READERS = (*ALLOW_LISTED, 'period_trend')
+# The hand routes whose cards state the 4-4-5 period to date beside their own window (shapes.ptd_clause, year_clause): the shift's and
+# the day's dollars, and the money levers of a window
+TO_DATE_READERS = ('dollars', 'period_money')
 # The cues a hand route that answers something else drops: a ranking, a share, a ratio the model does not define, a statistic, one
 # record asked ("the biggest stop"), "who".
 STRONG = ('rank', 'share', 'per', 'statistic', 'who', 'single')
@@ -2496,9 +2505,11 @@ def covers(request, reading, context=None, store=None):
         hand = _hand_window(request, context)
         if hand is not None and hand != (q.window['period'], q.window['anchor']) and intent not in ('period_quantity', 'period_stops', 'period_trend'):
             return False
-        if intent == 'period_waste' and hand is not None and hand[0] == 'month' and hand[1] != context.production_day:
+        if intent == 'period_waste' and hand is not None and hand[0] == 'month' and hand[1][:7] != context.production_day[:7]:
             return False   # a month named ("trim in August"): the semantic model's answer, as before the waste breakdown read the month
-                           # (PR #186, round 2); the breakdown answers a month named only when the reading is not complete
+                           # (PR #186, round 2); the breakdown answers a month named only when the reading is not complete, or when it
+                           # is the month that holds the selected day ("trim September 2026" from 14 September: the card main gave,
+                           # with its band, the month before and its dollars, as "trim this month" has; round 3, item 3)
         if q.window['period'] == semantic.YTD and (hand is None or hand[0] != semantic.YTD):
             return False   # no hand route reads the year to date (issue #185): never the selected day's answer for it
         if intent in ('period_quantity', 'period_stops') and hand is not None and hand[0] == q.window['period'] == 'month' \
@@ -2514,8 +2525,12 @@ def covers(request, reading, context=None, store=None):
         return True    # #113's allow-list: every word of the question is the route's own
     if tools and set(tools) == {'get_downtime_pareto'}:
         unit = 'stops' if args.get('measure') == 'count' else 'downtime_minutes'
+        # "the downtime pareto", "show the downtime Pareto": the card's own name, its every reason largest first with its dollars,
+        # cumulative share, stops and the window before, as on main (round 3 of PR #186, item 2); a Pareto narrowed by a kind the card
+        # does not apply ("maintenance pareto") or a top N said is the semantic ranking's
         return (q.measure == unit and group_by == [args.get('group_by')] and not filters and share is None
-                and rank in (None, 'most') and q.limit == semantic.DEFAULT_LIMIT and not reading.default_top and not reading.top_said)
+                and rank in (None, 'most') and not reading.top_said
+                and (reading.named_ranking or q.limit == semantic.DEFAULT_LIMIT and not reading.default_top))
     if intent == 'period_review' or (tools and set(tools) == {'get_downtime_review'}):
         # the owner's downtime answer (issue #101): downtime by reason, ranked, maintenance and operator first; never a count, a split
         # by anything else or another filter
@@ -2725,6 +2740,11 @@ def route(text, context, store, request, refused):
         # "downtime vs previous", "trim versus prior": the word names no window, and the hand route answered another question (each
         # shift's speed); the refusal names the word and how a comparison is asked (the review of PR #186, item 2)
         raise ValueError(refusal_text(reading))
+    if 'to date unread' in reading.cues and intent in TO_DATE_READERS:
+        # "where is the money PTD", "... period to date": the money cards state the 4-4-5 period to date themselves ("part of $30,715
+        # above standard in 4-4-5 P2 to date"), so main's answer stands until the parser reads the window (issue #172; round 3 of PR
+        # #186, item 4: a refusal there is worse than main). Any other hand route answers another window: refused, as before
+        return None
     if 'unread window' in reading.cues and intent not in WINDOW_READERS:
         # "top operator downtime reasons month to date", "stops this quarter": a window the model does not read, which the hand route
         # answers as another one (the selected day, the Period control's window; issue #185, item 4): refused with the parser's reason

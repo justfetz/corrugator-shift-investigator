@@ -26256,34 +26256,29 @@
    "scope": "day",
    "question": "trim September 2026",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_sqft&window=2026-09",
+    "url": "/corr/1/day/2026-09-14?measure=waste&window=2026-09",
     "status": "complete",
     "tools": [
      {
-      "tool": "semantic_query",
+      "tool": "get_waste_breakdown",
       "arguments": {
-       "measure": "trim_sqft",
        "window": {
         "period": "month",
         "anchor": "2026-09-01"
        },
-       "group_by": [],
-       "filters": {},
-       "shift": null,
-       "compare": null,
-       "limit": 25
+       "shift": null
       }
      }
     ],
-    "sections_match": [
-     "^Side trim this month: \\*\\*5,677,925\\.3 sq ft\\*\\*"
-    ],
     "tools_only": [
-     "semantic_query",
+     "get_waste_breakdown",
      "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*3\\.49%\\*\\* of gross in side trim, the largest waste · previous 3\\.12%, \\+0\\.37 points · \\$312,288 · flag: over 3\\.25%, the target is 3% \\(query 1 · row 0\\)$"
     ]
    },
-   "note": "Issue #185, the coordinator's review of PR #186 at 69d8a15 (round 2), item 1: the page on All. 69d8a15 refused \"'2026' is not a window the semantic model reads\"; main answered this month's waste breakdown (3.49% side trim); now the side trim of September 2026, as 'trim September' answers at 69d8a15."
+   "note": "Issue #185, the coordinator's review of PR #186 at 69d8a15 (round 2), item 1: the page on All. 69d8a15 refused \"'2026' is not a window the semantic model reads\"; main answered this month's waste breakdown (3.49% side trim); now the side trim of September 2026, as 'trim September' answers at 69d8a15. Round 3 of PR #186 (the coordinator's comment 7248956269, item 3, on the owner's word of 2026-11-28) overrules the square feet this case pinned in round 2 ([\"^Side trim this month: \\\\*\\\\*5,677,925\\\\.3 sq ft\\\\*\\\\*\"]): September 2026 is the month that holds the selected day, the month the waste breakdown reads, so the question answers main's card, 3.49% side trim with its band, the month before and $312,288, as 'trim this month' does. A month before it ('trim August 2026') keeps the semantic model's square feet."
   },
   {
    "id": "top-n-a-ranking-in-a-month-with-its-year",
@@ -27146,6 +27141,301 @@
    "note": "Issue #185, the coordinator's review of PR #186 at 69d8a15 (round 2), item 5: 'PTD' is the period to date, a window the model does not read: 69d8a15 and main answered the selected day's review, 2.88%. Since the catch-up with main (#189 added the period to date to the model), the refusal says the model holds the window and the offline router does not read it yet (issue #172), never that the model does not read it (the reviewer subagent's check)."
   },
   {
+   "id": "top-n-default-ranking-stops-beside",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "day": "2026-09-09",
+   "question": "What were the top downtime reasons yesterday?",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 1: the default ranking keeps the defaults block's reason_ranking (semantic_model.json): each stop reason's share, its stops and its minutes per stop beside its minutes. Main's review said 'Missed splice ... 19.85 min over 11 stops, 1.80 min per stop'; 23e777d said '19.85 min · 37.18% of the total' and dropped the stops and the minutes per stop.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-08?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "semantic_query",
+      "arguments": {
+       "measure": "downtime_minutes",
+       "group_by": [
+        "reason"
+       ],
+       "window": {
+        "period": "day",
+        "anchor": "2026-09-08"
+       },
+       "limit": 5
+      }
+     }
+    ],
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^Missed splice had the most downtime[^:]*: \\*\\*19\\.85 min\\*\\*",
+     "^- Missed splice: \\*\\*19\\.85 min\\*\\* · 37\\.18% of the total · 11 stops, 1\\.80 min per stop \\(query 1 · row 0\\)$",
+     "^- Order change: \\*\\*10\\.07 min\\*\\* · 18\\.86% of the total · 7 stops, 1\\.44 min per stop \\(query 1 · row 1\\)$",
+     "^- Knife / slitter jam: \\*\\*8\\.78 min\\*\\* · 16\\.45% of the total · 6 stops, 1\\.46 min per stop \\(query 1 · row 2\\)$",
+     "^- Stacker: \\*\\*5\\.37 min\\*\\* · 10\\.05% of the total · 4 stops, 1\\.34 min per stop \\(query 1 · row 3\\)$",
+     "^- Steam / moisture: \\*\\*3\\.82 min\\*\\* · 7\\.15% of the total · 2 stops, 1\\.91 min per stop \\(query 1 · row 4\\)$"
+    ],
+    "asked_sections_match": [
+     "^Missed splice had the most downtime yesterday: \\*\\*19\\.85 min\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "top-n-default-ranking-stops-beside-maintenance",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "what were my top maintenance reasons last week?",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 1: the stops and the minutes per stop beside a default ranking narrowed by a kind, on the page's shift (a number with no shift named answers all shifts, the owner's scope ruling). 23e777d listed the minutes and the share only.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-07?measure=semantic&by=reason&rank=most&top=5&kind=Maintenance",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^- Knife / slitter jam: \\*\\*63\\.13 min\\*\\* · 70\\.88% of the total · 33 stops, 1\\.91 min per stop \\(query 1 · row 0\\)$",
+     "^- Steam / moisture: \\*\\*17\\.70 min\\*\\* · 19\\.87% of the total · 7 stops, 2\\.53 min per stop \\(query 1 · row 1\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-pareto-card-show-all",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "Show the downtime Pareto",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 2: 'pareto' no longer takes the question from the priced Pareto card: the card main gave, its dollars, cumulative share, stops and the window before, wherever it applies what was said. 23e777d answered the semantic ranking (measure=semantic, top=5) with none of them.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=pareto",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_downtime_pareto",
+      "arguments": {
+       "window": {
+        "period": "day",
+        "anchor": "2026-09-14"
+       },
+       "group_by": "reason",
+       "measure": "minutes",
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_downtime_pareto",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*10\\.02 min\\*\\* at Raw material \\(roll\\), the largest of 7 reasons · 24\\.18% of the window's minutes · previous 1\\.65 min · \\$200 \\(query 1 · row 0\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-pareto-card-show",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "Show the downtime Pareto",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 2: 'pareto' no longer takes the question from the priced Pareto card: the card main gave, its dollars, cumulative share, stops and the window before, wherever it applies what was said. 23e777d answered the semantic ranking (measure=semantic, top=5) with none of them.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=pareto",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_downtime_pareto",
+      "arguments": {
+       "window": {
+        "period": "day",
+        "anchor": "2026-09-14"
+       },
+       "group_by": "reason",
+       "measure": "minutes",
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_downtime_pareto",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*10\\.02 min\\*\\* at Raw material \\(roll\\), the largest of 7 reasons · 24\\.18% of the window's minutes · previous 1\\.65 min · \\$200 \\(query 1 · row 0\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-pareto-card-this-week-all",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "downtime pareto this week",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 2: 'pareto' no longer takes the question from the priced Pareto card: the card main gave, its dollars, cumulative share, stops and the window before, wherever it applies what was said. 23e777d answered the semantic ranking (measure=semantic, top=5) with none of them.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=pareto&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_downtime_pareto",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "group_by": "reason",
+       "measure": "minutes",
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_downtime_pareto",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*42\\.93 min\\*\\* at Stacker, the largest unplanned reason · 12\\.10% of the window's minutes · previous 23\\.60 min · \\$859 \\(query 1 · row 1\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-pareto-card-this-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime pareto this week",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 2: 'pareto' no longer takes the question from the priced Pareto card: the card main gave, its dollars, cumulative share, stops and the window before, wherever it applies what was said. 23e777d answered the semantic ranking (measure=semantic, top=5) with none of them.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=pareto&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_downtime_pareto",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "group_by": "reason",
+       "measure": "minutes",
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_downtime_pareto",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*42\\.93 min\\*\\* at Stacker, the largest unplanned reason · 12\\.10% of the window's minutes · previous 23\\.60 min · \\$859 \\(query 1 · row 1\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-pareto-card-this-shift",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "What is the downtime pareto for this shift?",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 2: 'for this shift' on shift 2: shift 2's priced Pareto card, as on main; 23e777d answered the semantic ranking. Under All shifts it is refused, as at 23e777d: 'this shift' names no shift there (issue #153, row 8), where main answered every shift's Pareto.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=pareto",
+    "status": "complete",
+    "shifts": [
+     2
+    ],
+    "tools": [
+     {
+      "tool": "get_downtime_pareto",
+      "arguments": {
+       "window": {
+        "period": "day",
+        "anchor": "2026-09-14"
+       },
+       "group_by": "reason",
+       "measure": "minutes",
+       "shift": 2
+      }
+     }
+    ],
+    "tools_only": [
+     "get_downtime_pareto",
+     "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*5\\.77 min\\*\\* at Other, the largest of 6 reasons · 30\\.38% of the window's minutes · previous 1\\.03 min · \\$115 \\(query 1 · row 0\\)$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-money-ptd-is-mains-card",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "where is the money PTD",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 4: the money cards state the 4-4-5 period to date themselves, so until the parser reads 'PTD' (issue #172) the question gets main's day card, never a refusal: $2,148 across the three shifts, part of $30,715 in P2 to date. 23e777d refused it naming #172. 'downtime PTD' stays refused (top-n-ptd-refused): the review answers the selected day.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=dollars",
+    "status": "complete",
+    "shifts": [
+     1,
+     2,
+     3
+    ],
+    "sections_match": [
+     "^\\*\\*\\$2,148\\*\\* above standard across the three shifts · part of \\$30,715 above standard in 4-4-5 P2 to date through Mon 14 Sep, all shifts, 11 production days"
+    ]
+   }
+  },
+  {
+   "id": "top-n-money-period-to-date-is-mains-card",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "where is the money period to date",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 4: 'period to date' said whole, on shift 2: main's shift card, $502 this shift, part of $30,715 in P2 to date. 23e777d refused it naming #172.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=dollars",
+    "status": "complete",
+    "shifts": [
+     2
+    ],
+    "sections_match": [
+     "^\\*\\*\\$502\\*\\* above standard this shift · part of \\$30,715 above standard in 4-4-5 P2 to date through Mon 14 Sep, all shifts, 11 production days"
+    ]
+   }
+  },
+  {
+   "id": "top-n-money-period-to-date-hyphens",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "where is the money period-to-date",
+   "note": "Issue #185, the coordinator's round 3 of PR #186 (comment 7248956269, the owner's word of 2026-11-28 17:39 PT), item 4: 'period-to-date' said with hyphens is the same window: main's day card. 23e777d refused it as 'not a window the semantic model reads'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=dollars",
+    "status": "complete",
+    "shifts": [
+     1,
+     2,
+     3
+    ],
+    "sections_match": [
+     "^\\*\\*\\$2,148\\*\\* above standard across the three shifts · part of \\$30,715 above standard in 4-4-5 P2 to date through Mon 14 Sep"
+    ]
+   }
+  },
+  {
    "id": "top-n-q-dash-3-refused",
    "type": "refusal",
    "mode": "offline",
@@ -27571,34 +27861,29 @@
    "reviewed_by": "owner-pending",
    "question": "trim September 2026",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=trim_sqft&window=2026-09",
+    "url": "/corr/1/day/2026-09-14?measure=waste&window=2026-09",
     "status": "complete",
     "tools": [
      {
-      "tool": "semantic_query",
+      "tool": "get_waste_breakdown",
       "arguments": {
-       "measure": "trim_sqft",
        "window": {
         "period": "month",
         "anchor": "2026-09-01"
        },
-       "group_by": [],
-       "filters": {},
-       "shift": null,
-       "compare": null,
-       "limit": 25
+       "shift": null
       }
      }
     ],
-    "sections_match": [
-     "^Side trim this month: \\*\\*5,677,925\\.3 sq ft\\*\\*"
-    ],
     "tools_only": [
-     "semantic_query",
+     "get_waste_breakdown",
      "render_chart"
+    ],
+    "sections_match": [
+     "^\\*\\*3\\.49%\\*\\* of gross in side trim, the largest waste · previous 3\\.12%, \\+0\\.37 points · \\$312,288 · flag: over 3\\.25%, the target is 3% \\(query 1 · row 0\\)$"
     ]
    },
-   "note": "Issue #185, the coordinator's review of PR #186 at 69d8a15 (round 2), item 1: the selected shift, beside the All case. 69d8a15 refused \"'2026' is not a window the semantic model reads\"; now the side trim of September 2026."
+   "note": "Issue #185, the coordinator's review of PR #186 at 69d8a15 (round 2), item 1: the selected shift, beside the All case. 69d8a15 refused \"'2026' is not a window the semantic model reads\"; now the side trim of September 2026. Round 3 of PR #186 (the coordinator's comment 7248956269, item 3, on the owner's word of 2026-11-28) overrules the square feet this case pinned in round 2 ([\"^Side trim this month: \\\\*\\\\*5,677,925\\\\.3 sq ft\\\\*\\\\*\"]): September 2026 is the month that holds the selected day, the month the waste breakdown reads, so the question answers main's card, 3.49% side trim with its band, the month before and $312,288, as 'trim this month' does. A month before it ('trim August 2026') keeps the semantic model's square feet."
   },
   {
    "id": "top-n-speed-in-a-month-with-its-year-all",

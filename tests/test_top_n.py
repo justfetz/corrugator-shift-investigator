@@ -308,6 +308,41 @@ def test_the_default_ranking_agrees_with_the_defaults_block():
     assert all(rank_by['top'] == rules['top_n']['applies']['limit'] for rank_by in ranked.values()), ranked
     reason = rules['reason_ranking']['applies']
     assert ranked[reason['dimension']]['measure'] == reason['measure'], (ranked, reason)
+    # ... and the line's fields (round 3 of PR #186, item 1): the share, and the measures read beside each reason
+    line = ranked[reason['dimension']]
+    assert (line.get('share', False), line.get('beside', [])) == (reason.get('share', False), reason.get('beside', [])), (line, reason)
+
+
+@pytest.mark.parametrize('scope', ['day', 'shift'])
+@pytest.mark.parametrize('question, window, kind', [('top reasons last week', 'last week', None),
+                                                    ('top maintenance reasons YTD', 'YTD', 'Maintenance'),
+                                                    ('worst downtime reasons this month', 'this month', None)])
+def test_each_line_of_the_default_ranking_carries_reason_rankings_fields(store, scope, question, window, kind):
+    """Round 3 of PR #186, item 1: every line of a default ranking of the stop reasons says the fields the defaults block's
+    reason_ranking names (`share`, `beside`), each equal to the hand-written query over `stops`: its minutes, its share of the
+    window's minutes, its stops and its minutes per stop ("Missed splice: **19.85 min** · 37.18% of the total · 11 stops, 1.80 min
+    per stop", main's review said "19.85 min over 11 stops, 1.80 min per stop"). 23e777d printed the minutes and the share only."""
+    from investigator.shapes import f2
+    applies = S.model().defaults['rules']['reason_ranking']['applies']
+    request, asked = route(question, Context(DAY, 2, scope=scope, period='day'), store.production_days, store)
+    args = request['plan'][0]['arguments']
+    assert (request['intent'], args['measure'], args['group_by']) == ('semantic', applies['measure'], [applies['dimension']]), args
+    every = {reason: (minutes, stops) for reason, minutes, stops in oracle(store, window, kind, None, 100)}
+    total = sum(minutes for minutes, _ in every.values())
+    analysis = store.day_analysis(asked.production_day)
+    try:
+        result = Agent(analysis).ask(question, asked, request=request)
+    finally:
+        analysis.close()
+    data = next(s['data'] for s in result['trace'] if s['tool'] == S.TOOL)
+    assert data['beside'] == applies['beside'] and data['rows'], data.get('beside')
+    for row in data['rows']:
+        minutes, stops = every[row['reason']]
+        assert abs(row['value'] - minutes) < 0.05 and abs(row['share_pct'] - minutes / total * 100) < 1e-6, (question, row)
+        assert row['beside_stops'] == stops and abs(row['beside_minutes_per_stop'] - minutes / stops) < 1e-6, (question, row)
+        line = next(s for s in result['sections'] if s.startswith(f'- {row["label"]}: **'))
+        said = f' · {f2(row["share_pct"])}% of the total · {stops} stop{"" if stops == 1 else "s"}, {f2(minutes / stops)} min per stop '
+        assert said in line, (question, line)
 
 
 def test_cost_with_a_measure_said_after_it_is_the_verb(store):
@@ -492,6 +527,16 @@ def test_the_default_ranking_is_a_model_entry():
     reason['rank_by']['measure'] = 'no_such_measure'
     with pytest.raises(ValueError, match='ranks by default'):
         S.Model(spec)
+    # the measures beside it (round 3 of PR #186, item 1) are unfiltered, unpriced measures of the stops it ranks
+    for beside in (['msf'], ['downtime_usd'], ['no_such_measure'], ['downtime_minutes']):
+        spec = json.loads(S.MODEL_PATH.read_text())
+        next(d for d in spec['dimensions'] if d['name'] == 'reason')['rank_by']['beside'] = beside
+        with pytest.raises(ValueError, match='beside its default ranking'):
+            S.Model(spec)
+    spec = json.loads(S.MODEL_PATH.read_text())
+    next(d for d in spec['dimensions'] if d['name'] == 'reason')['rank_by']['share'] = 'yes'
+    with pytest.raises(ValueError, match='share beside its default ranking'):
+        S.Model(spec)
     spec = json.loads(S.MODEL_PATH.read_text())
     spec['windows']['periods'].pop()
     with pytest.raises(ValueError, match='windows block'):
@@ -502,6 +547,7 @@ def test_the_semantic_model_page_lists_the_default_ranking_and_the_year_to_date(
     page = S.model_markdown()
     assert '## Windows' in page and 'Year to date' in page and 'so far this year' in page
     assert 'ranked by downtime minutes' in page.lower() or 'downtime_minutes' in page.split('## Default rankings', 1)[-1]
+    assert 'its share of the total, `stops`, `minutes_per_stop`' in page.split('## Default rankings', 1)[-1]   # round 3, item 1
 
 
 # ---- The coordinator's review of PR #186 at 69d8a15 (round 2)

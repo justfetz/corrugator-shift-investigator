@@ -2275,6 +2275,13 @@ class SemanticAnswer:
             text += f' · {q_bold}{q_rest}'
         if row.get('share_pct') is not None:
             text += f' · {f2(row["share_pct"])}% of the total'
+        # the measures read beside a default ranking (the owner's reason_ranking: "11 stops, 1.80 min per stop"; round 3 of PR #186,
+        # item 1), from the result's own beside statements; a ratio with no records under it says nothing
+        from .semantic import model
+        beside = [''.join(semantic_figure(row[f'beside_{name}'], model().measures[name]['unit'].replace('/', ' per ')))
+                  for name in data.get('beside') or [] if row.get(f'beside_{name}') is not None]
+        if beside:
+            text += ' · ' + ', '.join(beside)
         if data.get('previous_window') is not None and data['previous_window']['coverage'] != 'unavailable':
             before, before_rest = semantic_figure(row.get('previous_value'), self.unit_of(row, data['unit']))
             text += f' · previous {before}{before_rest}'
