@@ -715,15 +715,29 @@ def test_fix_4_a_distinct_count_has_no_each_shift_breakdown_and_says_so(store):
     assert [r['shown'] for r in minutes['by_shift']] == [75.27, 69.95, 63.81] and round(sum(r['shown'] for r in minutes['by_shift']), 2) == 209.03
 
 
-def test_fix_6_the_server_counts_a_question_once_and_holds_a_live_slot_for_each_call(store, monkeypatch):
+@pytest.mark.parametrize('question', ['which stacker reasons may the 2nd shift fix first', 'which stacker reasons may 2nd shift be causing',
+                                      'what stacker reasons may 3rd shift fix'])
+def test_fix_1_may_before_a_shift_ordinal_names_no_day(store, question):
+    """The reviewer's re-check of 7fe6756: "may the 2nd shift" names shift two, not 2 May: the window is null and the default applies,
+    and a May day is sent back."""
+    planner = readback.ReadBack(store)
+    shift = 2 if '2nd' in question else 3
+    assert readback.window_words(question, semantic.model()) is None
+    assert planner.query_of(stacker(window=None, shift=shift)['query'], question, PAGE)['defaults'] == ['window']
+    with pytest.raises(readback.Unread, match='the question names no window'):
+        planner.query_of(stacker(window={'period': 'day', 'anchor': '2026-05-04'}, shift=shift)['query'], question, PAGE)
+
+
+def test_fix_6_the_server_counts_a_question_once_and_holds_a_live_slot_for_each_call(store, monkeypatch, tmp_path):
     """The server's planner client: the day's round is counted once per question, before its first call, and a live slot is held for
     each call and free between and after them. A transport test double stands in for the network; no model is called."""
     from urllib.parse import quote
     from investigator import anthropic_provider
-    from investigator.server import Workbench
+    from investigator.server import DemoGuards, Workbench
     monkeypatch.setenv('READBACK_PLANNER', '1')
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
-    app = Workbench(store=store)
+    # a ledger of the test's own (the reviewer's re-check: never the checkout's budget), with a daily cap so the real counter runs
+    app = Workbench(store=store, guards=DemoGuards(ledger=tmp_path / 'ledger.sqlite3', daily_cap=50))
     rounds, held, free = [], [], app.live_slots._value
     real_round = app.daily_round
 

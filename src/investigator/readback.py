@@ -61,10 +61,11 @@ PLAIN_MONTHS = '(' + '|'.join(m for m in agent.MONTH_NAMES if m not in COMMON_WO
 SHORT_MONTHS = r'(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?'
 # A day of the month with its month ("8 September", "the 8th of May", "September 8", "Sept 8"): a window said, which the check
 # leaves unplaced (the coordinator's round 1 on PR #192, item 1), never the whole month. Before "may" or "march" a number needs its
-# ordinal or "of" ("the 3rd of May"), so "which 3 may matter most" names no day.
+# ordinal or "of" ("the 3rd of May"), so "which 3 may matter most" names no day; an ordinal before "shift" is the shift ("may the 2nd
+# shift", "September 2nd shift"), never a day.
 MONTH_DAY = (rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{PLAIN_MONTHS}\b|\b\d{{1,2}}(?:(?:st|nd|rd|th)\s+(?:of\s+)?|\s+of\s+)(?:may|march)\b"
-             rf"|\b{agent.MONTH_WORDS}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b"
-             rf"|\b{SHORT_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?\b|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{SHORT_MONTHS}(?!\w)")
+             rf"|\b{agent.MONTH_WORDS}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b(?!\s+shifts?\b)"
+             rf"|\b{SHORT_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?\b(?!\s+shifts?\b)|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{SHORT_MONTHS}(?!\w)")
 # A month said (item 1): a month's name in a date context, a preposition of time before it ("in May", "for May", "during the month of
 # May", "last May", "mid May"), a year after it ("May 2026") or its possessive ("May's"), or any other month's name wherever it is said
 MONTH_SAID = (rf"\b(?:in|for|during|over|across|through|throughout|from|until|till|of|last|previous|prior|early|mid|late)[\s-]+"

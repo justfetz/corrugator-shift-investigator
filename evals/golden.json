@@ -29929,7 +29929,8 @@
     "first_section_match": "^Read as: downtime in min, stop kind Operator by stop reason, Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\) \\(the question names no window: the week before, the plant's default\\), all shifts, each shift beside the total, largest first, top 5\\.$",
     "sections_match": [
      "^Missed splice had the most downtime, stop kind Operator this week: \\*\\*103\\.43 min\\*\\* \\(query 1 · row 0\\)$",
-     "^Each shift, beside the total: Shift 1 75\\.27 min · Shift 2 69\\.95 min · Shift 3 63\\.81 min\\.$"
+     "^Each shift, beside the total: Shift 1 75\\.27 min · Shift 2 69\\.95 min · Shift 3 63\\.81 min\\.$",
+     "^In all, stop kind Operator this week: 209\\.03 min$"
     ]
    }
   },
