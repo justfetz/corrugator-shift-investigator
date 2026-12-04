@@ -1992,10 +1992,24 @@ def semantic_figure(value, unit):
     return f'{f1(value) if unit in SEMANTIC_ONE_PLACE else f2(value)} {unit}', ''
 
 
+def figures_that_add(values, total, unit):
+    """Each of `values` as its figure shows it (one or two places, as `semantic_figure` prints the unit), rounded so the figures
+    shown add up to `total` as shown: the largest-remainder split the money ledger makes of a shift's dollars (#164,
+    `cost_model.largest_remainder`), here in the figure's last place instead of whole dollars (the coordinator's round 1 on PR #192,
+    item 4: 227.57 + 98.12 + 95.42 printed beside a total of 421.10)."""
+    from .cost_model import largest_remainder
+    scale = 10 if unit in SEMANTIC_ONE_PLACE else 100
+    shown = round(float((f1 if scale == 10 else f2)(total).replace(',', '')) * scale)   # the total in its last place, as printed
+    return [part / scale for part in largest_remainder([round(v * scale * 100) for v in values], shown)]
+
+
 class SemanticAnswer:
     """The generic answer of a semantic query (issue #117): the asked measure first, as the bold figure over the whole
     window, then one finding per row of the group-by in the result's order, each citing its row; the window, the
     measure's definition and, for a priced measure, how a dollar is priced; where to look in the flagship answers."""
+    # the Read as words when the owner's no-window default would put each shift beside the total and the measure is priced (round 1,
+    # item 4): dollars by shift add up only as the money ledger splits them
+    PRICED_NO_SHIFTS = "no each-shift breakdown for dollars: a priced measure's shifts are on its money card"
 
     def __init__(self, evidence, context, lead=None):
         self.evidence, self.context, self.lead = evidence, context, lead or {}
@@ -2072,8 +2086,15 @@ class SemanticAnswer:
             # each shift beside the total (issue #172, the owner's no-window default): its own statement's rows, in shift order
             # no bold figure and so no citation: a cited line carries its bold figure (the receipts' rule); the shifts' statement is on
             # the step's receipt (its SQL and parameters)
+            # a sum's shifts are rounded so the figures shown add up to the total shown (round 1, item 4); a count's add up already,
+            # and a ratio's shifts are each shift's own ratio, which no total is the sum of
+            values = [r['value'] for r in data['by_shift']]
+            from .semantic import model
+            if model().measures[data['measure']]['agg'] == 'sum' and isinstance(data.get('value'), float) and unit != '$' \
+                    and not unit.startswith('%') and values and all(isinstance(v, float) for v in values):
+                values = figures_that_add(values, data['value'], unit)
             notes.append('Each shift, beside the total: ' + ' · '.join(
-                f'{r["label"]} ' + ''.join(semantic_figure(r['value'], unit)) for r in data['by_shift']) + '.')
+                f'{r["label"]} ' + ''.join(semantic_figure(v, unit)) for r, v in zip(data['by_shift'], values)) + '.')
         # "Read as: ..." leads the answer (issue #172, PR 1): what was asked of the data, from the validated query, before any figure
         reading = self.read_as(data, wp)
         notes += [self.cut_note(data)] if data.get('cut_by') else []
@@ -2218,6 +2239,8 @@ class SemanticAnswer:
         parts += [label, f'shift {data["shift"]}' if data.get('shift') else 'all shifts']
         if data['query'].get('each_shift'):
             parts.append('each shift beside the total')
+        elif self.lead.get('window_default') and self.no_shifts_for_dollars(data):
+            parts.append(self.PRICED_NO_SHIFTS)
         if self.lead.get('rank'):
             parts.append(('largest' if self.lead['rank'] == 'most' else 'smallest') + ' first')
         limit = data['query'].get('limit')
@@ -2245,6 +2268,15 @@ class SemanticAnswer:
         if data.get('previous_window'):
             parts.append(f'against {data["previous_window"]["label"]}')
         return 'Read as: ' + ', '.join(parts) + '.'
+
+    @staticmethod
+    def no_shifts_for_dollars(data):
+        """Whether the owner's no-window default would put each shift beside the total but the measure is priced (round 1, item 4):
+        all shifts, no split or filter by shift, no comparison, as the planner applies the breakout."""
+        from .semantic import model
+        query = data.get('query') or {}
+        return (model().measures[data['measure']]['agg'] == 'priced' and data.get('shift') is None and 'shift' not in (data.get('group_by') or [])
+                and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None)
 
     @staticmethod
     def ranked_by_default(data):

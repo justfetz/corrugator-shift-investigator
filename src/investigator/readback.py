@@ -16,9 +16,11 @@ semantic parser stay the fast path, and their answers never change. Then, in ord
    block with each rule's ruling), the nearest verified examples and the page, and replies with one JSON object. A reply the
    code refuses gets one retry carrying the reason; a second refusal is the visitor's refusal, with that reason.
 
-Bounds: at most `MAX_CALLS` model calls per question, `MAX_REPLY_BYTES` per reply and `MAX_PROMPT_BYTES` per prompt; the
-provider adapter adds its own time, byte and budget limits and calls at temperature 0. The server key only: the client is
-built by the server from its environment, and public mode never takes a visitor key.
+Bounds: one question is one round with one budget. At most `MAX_CALLS` model calls per question, `MAX_REPLY_BYTES` per reply
+and `MAX_PROMPT_BYTES` per prompt; every call of a question goes through one round of the provider adapter (`AdapterRound`: one
+`AnthropicAnalyst`, so its call cap and its seconds hold for the question, not per call), at temperature 0, with its byte and
+budget limits. Any error from the client is the offline refusal, and the log names its type, never its text. The server key
+only: the client is built by the server from its environment, and public mode never takes a visitor key.
 
 The owner's no-window default (2026-11-28, issue #172 comment 7241333050, the model's `no_window_planner` rule): a question
 that names no window reads as the previous Monday-to-Friday week, all shifts, with each shift broken out beside the total. A
@@ -31,10 +33,13 @@ from copy import deepcopy
 from datetime import date
 import hashlib
 import json
+import logging
 import re
 import threading
 
 from . import agent, semantic
+
+LOG = logging.getLogger(__name__)
 
 MAX_CALLS = 2                 # one reading and one retry with the validator's reason
 MAX_REPLY_BYTES = 6000        # a reply is one small JSON object: a query, a clarifying question with its readings, or a refusal
@@ -49,10 +54,21 @@ REPLY_KINDS = ('query', 'clarify', 'refuse')
 SQL = re.compile(r'\b(?:select|insert|update|delete|drop|create|alter|attach|copy|pragma|with)\b[^"]*\b(?:from|into|table|database|as)\b|;',
                  re.I)
 DEFAULT_RULE = 'no_window_planner'
+# A day of the month with its month ("8 September", "the 8th of September", "September 8"): a window said, which the check leaves
+# unplaced (the coordinator's round 1 on PR #192, item 1), never the whole month
+MONTH_DAY = (rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{agent.MONTH_WORDS}\b"
+             rf"|\b{agent.MONTH_WORDS}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b")
+# A month word counts only in a date context (item 1: "which reasons may matter most" is not May): a preposition of time before
+# it ("in May", "for May", "during the month of May", "last May"), or a year after it ("May 2026")
+MONTH_SAID = (rf"\b(?:in|for|during|over|across|through|throughout|from|until|till|of|last|previous|prior)\s+(?:all\s+of\s+)?"
+              rf"(?:the\s+month\s+of\s+)?{agent.MONTH_WORDS}\b|\b{agent.MONTH_WORDS}\s+(?:19|20)\d\d\b")
 # Date words that name a window `window_named` does not place: the question names a window (never the default), and the code checks
-# no dates for it ("two weeks ago", "the week before last", "since June", "the week of 7 September", a quarter, a year, a date)
+# no dates for it ("two weeks ago", "the week before last", "since June", "the week of 7 September", a quarter, a year, a date; and,
+# item 1 of round 1, a weekday, "last year", an m/d date, "week N" and a day with its month)
 UNPLACED_DATE = (r"\bago\b|\bbefore\s+last\b|\bsince\b|\bweek\s+of\b|\bquarters?\b|\bq[1-4]\b|\b(?:19|20)\d\d\b|\b\d{4}-\d{2}-\d{2}\b"
-                 r"|\b(?:past|last)\s+(?:\d+|two|three|four|five|six|several|few)\s+(?:days|weeks|months)\b")
+                 r"|\b(?:past|last)\s+(?:\d+|two|three|four|five|six|several|few)\s+(?:days|weeks|months)\b"
+                 r"|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:last|previous|prior)\s+year\b"
+                 r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b(?:week|wk)\s*#?\s*\d{1,2}\b|" + MONTH_DAY)
 
 INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
 {"query": QUERY}: the question read as one semantic query;
@@ -159,14 +175,20 @@ def prompt(question, context, store, mdl, examples, retry=None):
     return system, user
 
 
+FENCE = re.compile(r'```(?:json)?[ \t]*\n(.*)\n[ \t]*```', re.S)   # one code fence around the whole reply, as a model may write it
+
+
 def _reply(text):
+    """The reply's one JSON object: the whole reply, with only whitespace or one code fence around it (the coordinator's round 1,
+    item 5: text outside the object, "SELECT … FROM stops; {…}", is never read past)."""
     if not isinstance(text, str) or len(text.encode()) > MAX_REPLY_BYTES:
         raise Unread(f'a reply is one JSON object of at most {MAX_REPLY_BYTES} bytes')
-    start, end = text.find('{'), text.rfind('}')
+    body = text.strip()
+    fenced = FENCE.fullmatch(body)
     try:
-        value = json.loads(text[start:end + 1]) if 0 <= start < end else None
+        value = json.loads(fenced[1] if fenced else body)
     except ValueError:
-        value = None
+        raise Unread('reply with one JSON object and nothing around it but whitespace or a code fence: no text before or after it') from None
     if not isinstance(value, dict) or len(value) != 1 or next(iter(value)) not in REPLY_KINDS:
         raise Unread('reply with one JSON object holding exactly one of query, clarify or refuse')
     if SQL.search(json.dumps(value)):
@@ -205,9 +227,9 @@ def window_named(question, day, mdl):
     if this:
         grain = 'fiscal' if 'period' in this[1] else this[1]
         return tuple(parse_window({'period': grain, 'anchor': day})[2:])
-    month = re.search(rf"\b{agent.MONTH_WORDS}\b", lower)
+    month = re.search(MONTH_SAID, lower)   # a month word in a date context only ("in May", never "may matter")
     if month:
-        number = agent.MONTH_NAMES[month[1]]
+        number = agent.MONTH_NAMES[next(g for g in month.groups() if g)]
         year = int(day[:4]) - (1 if number > int(day[5:7]) else 0)
         return tuple(parse_window({'period': 'month', 'anchor': f'{year:04d}-{number:02d}-01'})[2:])
     return None
@@ -221,7 +243,9 @@ def window_words(question, mdl):
     relative = agent.relative_window(lower)
     if relative:
         return relative[0]
-    said = agent.windows_said(lower)
+    # a month by name counts only in a date context (MONTH_SAID) or with its day (MONTH_DAY): "may" the verb is no window
+    said = [s for s in agent.windows_said(lower) if not re.search(rf"\b{agent.MONTH_WORDS}\b", s[2])
+            or any(m.start() < s[1] and s[0] < m.end() for p in (MONTH_SAID, MONTH_DAY) for m in re.finditer(p, lower))]
     if said:
         return said[0][2]
     to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(r"\b(?:week|month|period|quarter)\s+to\s+date\b|\b[wmpq]td\b", lower)
@@ -273,28 +297,43 @@ class ReadBack:
         return reading
 
     def _ask(self, question, context, refusal):
+        """One question's reading: one round of the client for every call it makes (`client.round()` where the client has one,
+        the provider adapter's: one budget of calls, seconds and bytes for the question, the coordinator's round 1, item 6)."""
         from .openai_provider import ProviderError
-        retry, calls = None, 0
-        for _ in range(MAX_CALLS):
-            try:
-                system, user = prompt(question, context, self.store, self.mdl, self.examples, retry)
-            except Unread as exc:
-                return {'kind': 'refused', 'reason': f'{refusal} (the planner could not read it: {exc})', 'calls': calls, 'cached': False}
-            calls += 1
-            try:
-                text = self.client(system, user)
-            except ProviderError as exc:
-                # the model is down or over its bounds: the offline answer stands, which here is the parser's refusal
-                return {'kind': 'refused', 'reason': refusal, 'calls': calls, 'cached': False,
-                        'planner_error': getattr(exc, 'public_message', None) or str(exc)}
-            try:
-                reading = self.check(text, question, context)
-            except Unread as exc:
-                retry = str(exc)
-                continue
-            return {**reading, 'calls': calls, 'cached': False}
-        return {'kind': 'refused', 'reason': f'The planner could not read the question into the semantic model: {retry}', 'calls': calls,
-                'cached': False, 'read': True}
+        retry, calls, call = None, 0, None
+        try:
+            for _ in range(MAX_CALLS):
+                try:
+                    system, user = prompt(question, context, self.store, self.mdl, self.examples, retry)
+                except Unread as exc:
+                    return {'kind': 'refused', 'reason': f'{refusal} (the planner could not read it: {exc})', 'calls': calls, 'cached': False}
+                calls += 1
+                try:
+                    if call is None:
+                        opened = getattr(self.client, 'round', None)
+                        call = opened() if callable(opened) else self.client
+                    text = call(system, user)
+                except ProviderError as exc:
+                    # the model is down or over its bounds: the offline answer stands, which here is the parser's refusal
+                    return {'kind': 'refused', 'reason': refusal, 'calls': calls, 'cached': False,
+                            'planner_error': getattr(exc, 'public_message', None) or str(exc)}
+                except Exception as exc:   # noqa: BLE001 - any other failure of the client, the round or its ledgers (item 2)
+                    # the offline refusal stands, as for a provider error; the log keeps the error's type and never its text, which
+                    # may hold a path, a key's prefix or the provider's words
+                    LOG.warning('read-back planner: the model call failed with %s; the offline refusal stands', type(exc).__name__)
+                    return {'kind': 'refused', 'reason': refusal, 'calls': calls, 'cached': False, 'planner_error': type(exc).__name__}
+                try:
+                    reading = self.check(text, question, context)
+                except Unread as exc:
+                    retry = str(exc)
+                    continue
+                return {**reading, 'calls': calls, 'cached': False}
+            return {'kind': 'refused', 'reason': f'The planner could not read the question into the semantic model: {retry}', 'calls': calls,
+                    'cached': False, 'read': True}
+        finally:
+            close = getattr(call, 'close', None) if call is not self.client else None
+            if callable(close):
+                close()
 
     # ---- checking a reply
     def check(self, text, question, context):
@@ -393,6 +432,11 @@ class ReadBack:
         lead = {}
         if valid.group_by and valid.order in ('value', 'value_asc'):
             lead['rank'] = 'most' if valid.order == 'value' else 'least'
+        rank_by = (self.mdl.dimensions[valid.group_by[0]].get('rank_by') or {}) if len(valid.group_by) == 1 else {}
+        if lead.get('rank') and rank_by.get('measure') == valid.measure and not self.names_measure(question):
+            # the question names no measure and the reading ranks by the split's default one (the model's rank_by, issue #185): the Read
+            # as line says "ranked by … (the plant's default)", as the offline path's does, and the address leaves m= out (round 1, item 3)
+            lead['default'] = True
         if 'window' in defaults:
             lead['window_default'] = True
         request = {'intent': 'semantic', 'shifts': [valid.shift] if valid.shift else [], 'kind': None, 'group_by': 'reason',
@@ -408,12 +452,26 @@ class ReadBack:
         if back['request']['plan'][0]['arguments'] != valid.to_arguments():
             raise Unread('the reading\'s address does not replay the same query')
         from .examples import describe
+        from .shapes import SemanticAnswer
         words = describe(valid.to_arguments(), self.mdl) + ' · ' + semantic.window_of(self.store, valid.window, self.mdl)['label']
+        if lead.get('default'):
+            words += f' · ranked by {SemanticAnswer.ranked_by_default({"group_by": valid.group_by, "measure": valid.measure})} (the plant\'s default)'
         if 'window' in defaults:
             words += ' (the question names no window: the week before, the plant\'s default)'
         if valid.each_shift:
             words += ' · each shift beside the total'
+        elif 'window' in defaults and SemanticAnswer.no_shifts_for_dollars(
+                {'measure': valid.measure, 'shift': valid.shift, 'group_by': valid.group_by, 'query': valid.to_arguments()}):
+            words += ' · ' + SemanticAnswer.PRICED_NO_SHIFTS
         return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': words}
+
+    def names_measure(self, question):
+        """Whether the question's words name a measure: a measure's name, label or synonym, or a unit (a unit said is that measure's
+        in the unit, "which reasons cost the most"), read with the semantic parser's own vocabulary."""
+        from . import semantic_parse
+        items = semantic_parse._items(agent.correct_typos(agent.read_shorthand(str(question).lower())),
+                                      semantic_parse.vocabulary(self.store, self.mdl))
+        return any(it.kind == 'unit' or any(e[0] == 'measure' for e in (it.entries or [])) for it in items)
 
     def default_window(self, day):
         """The owner's no-window default on the page's day: the previous Monday-to-Friday week (the model's rule names it)."""
@@ -469,15 +527,45 @@ class ReadBack:
         return None
 
 
-def anthropic_client(key, budget, model=None):
-    """The one bounded call through the provider adapter (`AnthropicAnalyst.read_question`): the server's key, its budget
-    ledger and its model; temperature 0, the adapter's time, byte and call limits."""
-    from .anthropic_provider import AnthropicAnalyst
+class AdapterRound:
+    """One question's round of the provider adapter: every call the question makes goes through one `AnthropicAnalyst`, so its
+    call cap (`ANALYST_MAX_CALLS`), its seconds (`ANALYST_SECONDS`, counted from the question's first call), its request and response
+    byte limits and the budget it reserves before each call hold for the question, never per call (the coordinator's round 1, item 6).
+    `first()` runs once, before the question's first call (the server counts the question against the day's rounds there);
+    `around()` is a context manager around each call (the server holds a live slot for the call, never while the code checks)."""
 
-    def call(system, user):
-        analyst = AnthropicAnalyst(key, budget, model=model)
-        try:
-            return analyst.read_question(system, user)
-        finally:
-            analyst.close()
-    return call
+    def __init__(self, key, budget, model=None, send=None, first=None, around=None):
+        self._key, self._budget, self._model, self._send = key, budget, model, send
+        self._first, self._around, self._analyst = first, around, None
+
+    def __call__(self, system, user):
+        from contextlib import nullcontext
+        from . import anthropic_provider
+        with (self._around() if self._around else nullcontext()):
+            if self._analyst is None:
+                if self._first:
+                    self._first()
+                self._analyst = anthropic_provider.AnthropicAnalyst(self._key, self._budget, send=self._send, model=self._model)
+            return self._analyst.read_question(system, user)
+
+    def close(self):
+        if self._analyst is not None:
+            self._analyst.close()
+        self._key = None
+
+
+class AnthropicClient:
+    """The planner's client over the provider adapter (`AnthropicAnalyst.read_question`): the server's key, its budget ledger and its
+    model; temperature 0. `round()` opens one question's `AdapterRound`; `ReadBack` opens one per question and closes it after."""
+
+    def __init__(self, key, budget, model=None, send=None, first=None, around=None):
+        self._args = (key, budget, model, send, first, around)
+
+    def round(self):
+        return AdapterRound(*self._args)
+
+
+def anthropic_client(key, budget, model=None, send=None, first=None, around=None):
+    """The planner's client over the provider adapter, one round per question (`AnthropicClient`). `send` is the adapter's transport
+    (the network by default; a test double in tests)."""
+    return AnthropicClient(key, budget, model=model, send=send, first=first, around=around)

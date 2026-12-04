@@ -240,21 +240,28 @@ class Workbench:
         from .anthropic_provider import ANALYST_THINKING
         if ANALYST_THINKING.get(self.anthropic_model) != {'type': 'disabled'}:
             return None   # the planner reads at temperature 0, which needs thinking off: a model that cannot turn it off gets none
+        from contextlib import contextmanager
         from .openai_provider import Budget, ProviderError
         from .readback import ReadBack, anthropic_client
-        call = anthropic_client(os.environ['ANTHROPIC_API_KEY'], Budget(Path(self.guards.ledger)), self.anthropic_model)
 
-        def client(system, user):
-            # a reading takes a live slot as a live round does, without waiting: when both are busy the offline refusal stands
+        @contextmanager
+        def slot():
+            # each call takes a live slot as a live round does, without waiting: when both are busy the offline refusal stands
             if not self.live_slots.acquire(blocking=False):
                 raise ProviderError('The live model is busy; the offline answer stands')
             try:
-                self.daily_round()   # each reading is a model round against the day's cap, counted before the call
-                return call(system, user)
-            except DemoLimit as exc:
-                raise ProviderError(str(exc)) from None
+                yield
             finally:
                 self.live_slots.release()
+
+        def first():
+            # a question is one model round against the day's cap, as an analyst's round is, counted before its first call
+            try:
+                self.daily_round()
+            except DemoLimit as exc:
+                raise ProviderError(str(exc)) from None
+        client = anthropic_client(os.environ['ANTHROPIC_API_KEY'], Budget(Path(self.guards.ledger)), self.anthropic_model,
+                                  first=first, around=slot)
         return ReadBack(self.store, client=client, model_name=self.anthropic_model)
 
     @staticmethod

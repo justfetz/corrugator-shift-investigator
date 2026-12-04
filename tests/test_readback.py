@@ -458,3 +458,210 @@ def test_a_planner_reading_keeps_the_follow_ups_of_its_day(store, monkeypatch):
     from urllib.parse import parse_qsl, urlsplit
     assert target.startswith('/corr/1/day/2026-09-14?measure=semantic')
     assert [v for k, v in parse_qsl(urlsplit(target).query) if k == 'after'] == [prior], 'the same day\'s prior, never another day\'s'
+
+
+# ---- The coordinator's round 1 (comment 7264508315, at head a7099b5). Every reply below is written by the test; none is a model's.
+
+STACKER = 'top stacker reasons'   # refused offline; names no window and no measure
+
+
+def stacker(**fields):
+    return {'query': {'measure': 'downtime_minutes', 'group_by': ['reason'], 'filters': {'place': 'Stacker'}, 'window': None,
+                      'order': 'value', 'limit': 5, 'shift': None, **fields}}
+
+
+def refused_offline(store, question, context=PAGE):
+    with pytest.raises(ValueError) as offline:
+        agent.route(question, context, store.production_days, store)
+    return str(offline.value)
+
+
+@pytest.mark.parametrize('words, window', [
+    ('on Monday', {'period': 'day', 'anchor': '2026-09-14'}),
+    ('last year', {'period': 'month', 'anchor': '2025-12-01'}),   # a window inside last year, as a reader might write it
+    ('on 9/8', {'period': 'day', 'anchor': '2026-09-08'}),
+    ('in week 37', {'period': 'week', 'anchor': '2026-09-07'}),
+    ('on 8 September', {'period': 'day', 'anchor': '2026-09-08'}),
+])
+def test_fix_1_date_words_the_check_cannot_place_leave_the_models_window_alone(store, words, window):
+    """Weekdays, "last year", m/d dates, "week N" and a day with its month name a window the check cannot place: the model's window
+    stands (the Read as line shows its dates), and null is sent back, never the plant's default for a question that names none."""
+    question = f'what were my top stacker reasons {words}?'
+    refused_offline(store, question)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(stacker(window=window), stacker(window=window))).read(question, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1 and reading['defaults'] == [], reading.get('reason')
+    assert 'default=window' not in reading['url'] and 'names no window' not in reading['read_as']
+    data = answer(store, reading['url'])['trace'][0]['data']
+    want = semantic.window_of(store, semantic.validate({**stacker(window=window)['query']}, store).window)
+    assert (data['window']['start'], data['window']['end']) == (want['start'], want['end'])
+    nulled = stacker(window=None)
+    sent = readback.ReadBack(store, client=ScriptedTestDouble(nulled, nulled)).read(question, PAGE)
+    assert sent['kind'] == 'refused' and 'the question names a window' in sent['reason']
+
+
+def test_fix_1_a_month_word_counts_only_in_a_date_context(store):
+    """"may" the verb is no month: the question names no window, so the default applies and May is sent back; "in May", "May 2026"
+    and "for May" are a month said."""
+    question = 'which stacker reasons may matter most'
+    refused_offline(store, question)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(stacker(window=None), stacker(window=None))).read(question, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1 and reading['defaults'] == ['window'] and 'window=month' not in reading['url'], \
+        reading.get('reason')
+    may = stacker(window={'period': 'month', 'anchor': '2026-05-01'})
+    sent = readback.ReadBack(store, client=ScriptedTestDouble(may, may)).read(question, PAGE)
+    assert sent['kind'] == 'refused' and 'the question names no window' in sent['reason']
+    mdl = semantic.model()
+    assert readback.window_words(question, mdl) is None and readback.window_named(question, PAGE.production_day, mdl) is None
+    for said in ('top stacker reasons in May', 'top stacker reasons May 2026', 'top stacker reasons for May'):
+        assert readback.window_words(said, mdl), said
+    from datetime import date
+    assert readback.window_named('top stacker reasons in May', PAGE.production_day, mdl) == (date(2026, 5, 1), date(2026, 5, 31))
+    assert readback.window_named('top stacker reasons on 8 September', PAGE.production_day, mdl) is None, 'a day is not its month'
+
+
+@pytest.mark.parametrize('error', [RuntimeError('the client said something private'), TimeoutError('the client said something private'),
+                                   __import__('sqlite3').OperationalError('the client said something private'),
+                                   ValueError('the client said something private')])
+def test_fix_2_an_unexpected_client_error_is_the_parsers_refusal_and_logs_its_type_only(store, error, caplog):
+    import logging
+    offline = refused_offline(store, REFUSED)
+    planner = readback.ReadBack(store, client=ScriptedTestDouble(error, query()))
+    with caplog.at_level(logging.WARNING, logger='investigator.readback'):
+        reading = planner.read(REFUSED, PAGE)
+    assert reading['kind'] == 'refused' and reading['reason'] == offline and reading['calls'] == 1
+    assert type(error).__name__ in caplog.text and 'private' not in caplog.text and 'private' not in json.dumps(reading, default=str)
+    assert planner.read(REFUSED, PAGE)['kind'] == 'query', 'nothing is cached'
+
+
+def test_fix_2_through_the_server_an_error_in_the_round_or_the_client_is_the_parsers_refusal(store, monkeypatch):
+    """`/q`'s reading: a sqlite error from the daily round, or a RuntimeError or ValueError from the client, is the offline refusal
+    (a 400 with the parser's words), never a closed connection or the error's own text."""
+    import sqlite3
+    from urllib.parse import quote
+    from investigator.server import Workbench
+    monkeypatch.setenv('READBACK_PLANNER', '1')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
+    offline = refused_offline(store, REFUSED, Context('2026-09-14', 2, scope='shift', period='day'))
+    app = Workbench(store=store)
+
+    def broken_round():
+        raise sqlite3.OperationalError('database is locked at a private path')
+    monkeypatch.setattr(app, 'daily_round', broken_round)
+    with pytest.raises(ValueError) as refused:
+        app.question_url('day=2026-09-14&shift=2&q=' + quote(REFUSED))
+    assert str(refused.value) == offline
+    for error in (RuntimeError('a private detail'), ValueError('a private detail')):
+        app.readback.client = ScriptedTestDouble(error)
+        with pytest.raises(ValueError) as refused:
+            app.question_url('day=2026-09-14&shift=2&q=' + quote(REFUSED))
+        assert str(refused.value) == offline
+
+
+def test_fix_3_the_planners_read_as_states_the_ranking_default_when_the_question_names_no_measure(store):
+    """"top stacker reasons" names no measure: the stop reasons rank by downtime minutes (the model's rank_by), and the Read as line
+    says so, as the offline path does; the address leaves m= out, so a reload says it too. A question that names the measure does not."""
+    refused_offline(store, STACKER)
+    planner = readback.ReadBack(store, client=ScriptedTestDouble(stacker()))
+    reading = planner.read(STACKER, PAGE)
+    said = "ranked by downtime minutes (the plant's default)"
+    assert reading['kind'] == 'query' and 'm=' not in reading['url'].split('?', 1)[1].split('&')[1], reading['url']
+    assert said in reading['read_as'] and said in answer(store, reading['url'])['sections'][0]
+    named = planner.query_of(stacker()['query'], 'top stacker reasons by downtime minutes', PAGE)
+    assert said not in named['read_as'] and '&m=downtime_minutes&' in named['url'], named['url']
+
+
+def test_fix_4_the_shifts_shown_add_up_to_the_total_shown_on_the_default_week(store):
+    """The default week: each shift's figure is rounded so the figures shown add up to the total shown (the largest-remainder split
+    the money ledger uses); before, 75.27 + 69.95 + 63.82 = 209.04 against 209.03, and 421.11 against 421.10 for all downtime."""
+    import re
+    from decimal import Decimal
+    planner = readback.ReadBack(store, client=ScriptedTestDouble(query(group_by=['place'], window=None)))
+    urls = [planner.read(NO_WINDOW, PAGE)['url'], planner.query_of({'measure': 'downtime_minutes', 'window': None}, NO_WINDOW, PAGE)['url']]
+    for url in urls:
+        sections = answer(store, url)['sections']
+        shifts = next(s for s in sections if s.startswith('Each shift, beside the total: '))
+        each = [Decimal(v.replace(',', '')) for v in re.findall(r'Shift \d ([\d,]+\.\d+) min', shifts)]
+        totals = [s for s in sections if s.startswith('In all')] or [sections[1]]
+        shown = Decimal(re.search(r'([\d,]+\.\d+) min', totals[0])[1].replace(',', ''))
+        assert len(each) == 3 and sum(each) == shown, (url, each, shown)
+
+
+def test_fix_4_a_priced_measure_that_drops_the_each_shift_breakdown_says_so(store):
+    reading = readback.ReadBack(store, client=ScriptedTestDouble({'query': {'measure': 'downtime_usd', 'window': None}})).read(NO_WINDOW, PAGE)
+    said = 'no each-shift breakdown for dollars'
+    assert reading['kind'] == 'query' and 'each=shift' not in reading['url']
+    assert said in reading['read_as'] and said in answer(store, reading['url'])['sections'][0]
+    breakout = readback.ReadBack(store, client=ScriptedTestDouble(query(group_by=['place'], window=None))).read(NO_WINDOW, PAGE)
+    assert said not in breakout['read_as'] and said not in answer(store, breakout['url'])['sections'][0]
+
+
+@pytest.mark.parametrize('text', [
+    'SELECT reason FROM stops; ' + json.dumps(query()),
+    'Here is the query: ' + json.dumps(query()),
+    json.dumps(query()) + ' and nothing else',
+    json.dumps(query()) + json.dumps(query()),
+])
+def test_fix_5_the_reply_is_exactly_one_json_object(store, text):
+    double = ScriptedTestDouble(text, query())
+    reading = readback.ReadBack(store, client=double).read(REFUSED, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 2, 'text around the object is sent back once with the reason'
+    assert 'one JSON object' in double.prompts[1][1]['your_previous_reply_was_refused_because']
+
+
+@pytest.mark.parametrize('text', ['  ' + json.dumps(query()) + '\n', '```json\n' + json.dumps(query()) + '\n```',
+                                  '```\n' + json.dumps(query()) + '\n```\n'])
+def test_fix_5_whitespace_or_a_code_fence_around_the_object_is_one_object(store, text):
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(text)).read(REFUSED, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1
+
+
+def test_fix_6_one_question_has_one_round_of_the_adapter(store, tmp_path, monkeypatch):
+    """One question, one budget: the planner's client opens one adapter round per question, so the round's seconds (counted from
+    its first call) and its call cap hold for the question, never per call. A transport test double stands in for the network and a
+    test clock for the time; each call takes six seconds of the round's ten."""
+    import time
+    import types
+    from investigator import anthropic_provider
+    from investigator.openai_provider import Budget
+    clock, built = [0.0], []
+    monkeypatch.setattr(anthropic_provider, 'time', types.SimpleNamespace(**{**{k: getattr(time, k) for k in dir(time) if not k.startswith('_')},
+                                                                              'monotonic': lambda: clock[0]}))
+    real = anthropic_provider.AnthropicAnalyst
+
+    class CountedAnalyst(real):
+        def __init__(self, *args, **kwargs):
+            built.append(1)
+            super().__init__(*args, **kwargs)
+    monkeypatch.setattr(anthropic_provider, 'AnthropicAnalyst', CountedAnalyst)
+    replies = [json.dumps(query(shift=2)), json.dumps(query())]   # the first is sent back (no shift named), the retry is right
+
+    def transport_test_double(payload, key, timeout):
+        clock[0] += 6
+        return 200, iter([{'type': 'message_start', 'message': {'usage': {'input_tokens': 10, 'output_tokens': 0}}},
+                          {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': replies.pop(0)}},
+                          {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}}])
+    client = readback.anthropic_client('sk-ant-' + 'x' * 40, Budget(tmp_path / 'ledger.sqlite3'), send=transport_test_double)
+    offline = refused_offline(store, REFUSED)
+    reading = readback.ReadBack(store, client=client).read(REFUSED, PAGE)
+    assert built == [1], 'one adapter round for the question'
+    assert reading['kind'] == 'refused' and reading['reason'] == offline and reading['calls'] == 2, \
+        'twelve seconds of calls is over the question\'s ten, so the offline refusal stands'
+    clock[0], built[:], replies[:] = 0.0, [], [json.dumps(query(shift=2)), json.dumps(query(shift=2)), json.dumps(query())]
+    monkeypatch.setattr(readback, 'MAX_CALLS', 3)
+
+    def instant(payload, key, timeout):
+        return 200, iter([{'type': 'message_start', 'message': {'usage': {'input_tokens': 10, 'output_tokens': 0}}},
+                          {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': replies.pop(0)}},
+                          {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}}])
+    capped = readback.ReadBack(store, client=readback.anthropic_client('sk-ant-' + 'x' * 40, Budget(tmp_path / 'ledger.sqlite3'),
+                                                                       send=instant)).read(REFUSED, PAGE)
+    assert built == [1] and capped['kind'] == 'refused' and capped['reason'] == offline and capped['calls'] == 3 and len(replies) == 1, \
+        'the round\'s call cap holds across the question\'s calls'
+
+
+def test_fix_7_claude_md_says_every_semantic_answer_leads_with_its_reading(store):
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / 'CLAUDE.md').read_text(encoding='utf-8')
+    assert 'Every semantic answer leads with its reading' in text and 'Every answer shows its reading' not in text
+    result = answer(store, readback.ReadBack(store, client=ScriptedTestDouble(query())).read(REFUSED, PAGE)['url'])
+    assert result['sections'][0].startswith('Read as: '), 'a semantic answer leads with its reading'
