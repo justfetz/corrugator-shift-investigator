@@ -326,7 +326,7 @@ def test_the_oracle_is_beside_the_compiled_statements_and_the_score_names_its_fi
 
 def test_the_terms_are_defined_from_the_code(page, store):
     """Item 7: the Window control's choices (web/app.js), the 4-4-5 period (record_store's calendar), lever and anchor, and the kinds
-    planned maintenance and a power outage are logged under, read from the records."""
+    the store counts planned maintenance and a power outage under, read from its table."""
     from investigator.record_store import fiscal_period
     from datetime import date
     text = text_of(page)
@@ -334,7 +334,7 @@ def test_the_terms_are_defined_from_the_code(page, store):
     start, end, _, number, _ = fiscal_period(date.fromisoformat(SCORE_DAY))
     assert f'is in P{number}, {start.strftime("%A %-d %B")} to {end.strftime("%A %-d %B %Y")}' in text, 'its own dates, Monday to Sunday'
     assert 'its anchor a day inside it' in text and 'lever says who controls the figure' in text and 'Scheduled is schedule-driven' in text
-    for reason, word in (('Planned maintenance', 'planned maintenance is logged as its own kind, '), ('Power outage', 'a power outage as ')):
+    for reason, word in (('Planned maintenance', 'planned maintenance is logged as its own kind, '), ('Power outage', 'a power outage is counted as ')):
         (kind,) = [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ?', [reason], 10)]
         assert word + kind in text, reason
     assert 'planned maintenance listed apart' not in text
@@ -492,4 +492,108 @@ def test_the_beside_statements_columns_are_each_named(page, monkeypatch):
         assert alias in section, alias
     monkeypatch.setattr(sqlpage, 'CARRIED', {k: v for k, v in sqlpage.CARRIED.items() if k != 'numerator'})
     with pytest.raises(sqlpage.PageError, match="carries \\['numerator'\\] the page cannot name"):
+        sqlpage.figures(ROOT)
+
+
+# ---- The coordinator's review of PR #191 at head e48890c: a power outage is counted as External, not logged as it
+
+def external_rule():
+    """The owner's rule (targets.json `external`), read from the file itself here, not through the module the build reads it from."""
+    return json.loads((ROOT / 'src' / 'investigator' / 'targets.json').read_text(encoding='utf-8'))['external']
+
+
+def test_a_power_outage_is_counted_as_external_by_the_owners_rule_not_logged_as_it(page, store):
+    """The generator writes every power outage stop as maintenance; the store counts it as External when it loads the records, by the
+    owner's rule, and the value goldens' `plain` applies the rule too. The page says "counted as", names the rule and where the store
+    applies it, and gives the kind the generator's own records log it under for the worked week, read here a second way."""
+    from datetime import date, timedelta
+    from investigator import synth
+    rule = external_rule()
+    _, _, start, end = semantic.parse_window(worked_plan(store)['window'])
+    days = [start + timedelta(days=n) for n in range((end - start).days + 1) if (start + timedelta(days=n)).weekday() < 5]
+    (reason,) = rule['reasons']
+    (logged,) = {st.kind for st in synth.generate_days(days)['stops'] if st.reason == reason}
+    counted = rule['kind']
+    assert logged != counted, 'the records log a power outage under another kind than the one the owner counts it as'
+    kinds = ', '.join(r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops ORDER BY kind', [], 10))
+    when = date.fromisoformat(rule['source'].split(', ')[1]).strftime('%-d %B %Y')
+    text = text_of(page)
+    assert f'logged as {counted}' not in text and f'and a power outage as {counted}, so neither' not in text, 'counted as, never logged as'
+    assert 'The records hold the stop kinds' not in text
+    assert f'The store counts each stop under one of the kinds {kinds}.' in text
+    assert f'a power outage is counted as {counted}, so neither is a row of this answer' in text
+    assert (f"The records log a power outage as {logged}: it is counted as {counted} by the owner's rule of {when} (external in "
+            f'targets.json), whatever kind its record gives it.') in text
+    assert 'The store applies the rule as it loads the records (record_store.py, through targets.stop_kind)' in text
+    assert "plain, the value goldens' copy of the records (below), applies it too." in text
+    assert (f"the store counts Planned maintenance as Scheduled and Power outage as {counted} (the owner's rule above), never as "
+            f'{logged}, so the answer lists only the rows that rank') in text
+    assert (f"with the owner's rule applied: Plain, in the same file, reads external from targets.json itself and counts a power outage "
+            f'as {counted}, not as the {logged} its record logs') in text
+
+
+def test_the_rule_is_read_from_targets_and_a_store_or_plain_that_disagrees_fails_the_build(tmp_path, monkeypatch):
+    """The sentence cannot drift: the rule's date and kind are read from `targets`, the store must count each stop of the worked week
+    as `targets.stop_kind` does, the rule must be the owner's, and `Plain` must apply it."""
+    from investigator import targets
+    monkeypatch.setattr(targets, 'EXTERNAL', {**targets.EXTERNAL, 'source': 'owner, 2026-12-25'})
+    assert "the owner's rule of 25 December 2026" in sqlpage.figures(ROOT)['kind.rule']
+    monkeypatch.setattr(targets, 'EXTERNAL', {**targets.EXTERNAL, 'source': 'plant manager, 2026-11-12'})
+    with pytest.raises(sqlpage.PageError, match="is not the owner's"):
+        sqlpage.figures(ROOT)
+    monkeypatch.undo()
+    monkeypatch.setattr(targets, 'EXTERNAL_REASONS', frozenset())   # a rule that no longer names a power outage
+    with pytest.raises(sqlpage.PageError, match='the store does not count'):
+        sqlpage.figures(ROOT)
+    monkeypatch.undo()
+    root = repo_copy(tmp_path)
+    script = root / 'evals' / 'make_value_goldens.py'
+    text = script.read_text(encoding='utf-8')
+    applied = 'replace(st, kind=EXTERNAL_KIND) if st.reason in EXTERNAL_REASONS else st'
+    assert text.count(applied) == 1
+    script.write_text(text.replace(applied, 'st'), encoding='utf-8')
+    with pytest.raises(sqlpage.PageError, match='Plain no longer applies'):
+        sqlpage.figures(root)
+
+
+PLAIN_RULE = "EXTERNAL_KIND, EXTERNAL_REASONS = _EXTERNAL['kind'], set(_EXTERNAL['reasons'])"
+PLAIN_APPLIED = ('        self.data = {**data, "stops": [replace(st, kind=EXTERNAL_KIND) if st.reason in EXTERNAL_REASONS else st '
+                 'for st in data["stops"]]}')
+
+
+@pytest.mark.parametrize('old, new', [
+    (PLAIN_RULE, "EXTERNAL_KIND, EXTERNAL_REASONS = _EXTERNAL['kind'], {'Power outage'}"),     # the reasons typed, not read
+    (PLAIN_RULE, "EXTERNAL_KIND, EXTERNAL_REASONS = 'External', set(_EXTERNAL['reasons'])"),   # the kind typed, not read
+    (PLAIN_APPLIED, PLAIN_APPLIED.replace('self.data =', '_unused =') + '\n        self.data = data'),   # computed, never summed
+    (PLAIN_RULE, PLAIN_RULE + "\nEXTERNAL_REASONS.add('Power outage')"),   # a reason typed in after the rule is read
+    (PLAIN_RULE, PLAIN_RULE + "\nEXTERNAL_REASONS |= {'Power outage'}"),
+    (PLAIN_RULE, PLAIN_RULE + "\nEXTERNAL_KIND: str = 'External'"),
+])
+def test_a_plain_that_types_the_rule_or_does_not_sum_it_fails_the_build(tmp_path, old, new):
+    """The reviewer's gap 1 on this round: `Plain` is run over the worked week's records under the owner's rule and under a stand-in
+    rule it must read from targets.json, so a rule typed into the script, or computed and never applied to the stops it sums, fails;
+    and a top-level statement that changes the rule's names other than by a plain assignment cannot be run here, so it fails too."""
+    root = repo_copy(tmp_path)
+    script = root / 'evals' / 'make_value_goldens.py'
+    text = script.read_text(encoding='utf-8')
+    assert text.count(old) == 1, old
+    script.write_text(text.replace(old, new), encoding='utf-8')
+    with pytest.raises(sqlpage.PageError, match='Plain no longer applies'):
+        sqlpage.figures(root)
+
+
+def test_the_stops_table_must_get_its_kind_through_stop_kind(tmp_path, monkeypatch):
+    """The reviewer's gap 2 on this round: the page says the store applies the rule through `targets.stop_kind` as it loads the
+    records, so the call that fills the `stops` table must make it; the per-day analysis calling it elsewhere does not count."""
+    from investigator import record_store
+    source = Path(record_store.__file__).read_text(encoding='utf-8')
+    loaded = 'tables["stops"].append([st.stop_id, day, st.shift_number, st.setup_id, targets.stop_kind(st.kind, st.reason), st.place,'
+    assert source.count(loaded) == 1
+    inlined = loaded.replace('targets.stop_kind(st.kind, st.reason)',
+                             '(targets.EXTERNAL_KIND if st.reason in targets.EXTERNAL_REASONS else st.kind)')
+    copy = tmp_path / 'record_store.py'
+    copy.write_text(source.replace(loaded, inlined), encoding='utf-8')
+    assert 'targets.stop_kind(' in copy.read_text(encoding='utf-8'), 'the per-day path still calls it'
+    monkeypatch.setattr(record_store, '__file__', str(copy))
+    with pytest.raises(sqlpage.PageError, match='the call that fills the stops table'):
         sqlpage.figures(ROOT)

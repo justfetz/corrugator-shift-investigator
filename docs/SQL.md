@@ -27,7 +27,7 @@ The router reads the words into this plan:
 
 The question's own words move it off the page's controls ([the scope comes first](ASKING.md#the-scope-comes-first)): "this week" is the Monday-to-Friday week of the selected day, and a quantity asked with no shift named is read over all shifts, so the plan's `shift` is null although the page shows shift {{page.shift}}.
 
-The records hold the stop kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and a power outage as {{kind.outage}}, so neither is a row of this answer; `Operator` is the crew's own stops (a missed splice, an order change). A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (`maintenance_pm_minutes`, maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
+The store counts each stop under one of the kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and {{kind.external}}, so neither is a row of this answer; `Operator` is the crew's own stops (a missed splice, an order change). {{kind.rule}} A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (`maintenance_pm_minutes`, maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
 
 The answer prints the reading under its findings, so a reader can see what was asked of the data before trusting a number:
 
@@ -212,7 +212,7 @@ written by {{value.function_name}}:
 
 {{value.function}}
 
-`plain` holds the generator's records by family (`dry_end_setups` are the run setups, `stops` the downtime log), `quality_id` is the board grade, `duration_sec` a stop's seconds, and `approx` and `exact` write an expected value with and without its tolerance. The grade of each stop's setup is looked up from the setups of the window and the day before it.
+`plain` holds the generator's records by family (`dry_end_setups` are the run setups, `stops` the downtime log) with the owner's rule applied: {{value.plain}} `quality_id` is the board grade, `duration_sec` a stop's seconds, and `approx` and `exact` write an expected value with and without its tolerance. The grade of each stop's setup is looked up from the setups of the window and the day before it.
 
 Its total, {{value.total}}, is the worked answer's total, {{answer.total}}: the same week's maintenance minutes, by another split, by code that shares nothing with the compiler. The build checks that they agree.
 

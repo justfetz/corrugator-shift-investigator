@@ -154,6 +154,126 @@ def _function_source(path, name):
     raise PageError(f'{Path(path).name} has no function {name}: the page shows it')
 
 
+PLAIN_NAMES = ('_EXTERNAL', 'EXTERNAL_KIND', 'EXTERNAL_REASONS')   # the script's names for the owner's rule, read from targets.json
+
+
+def _plain_applies_the_rule(path, records, start, end):
+    """Whether the value goldens' `Plain` sums each stop under the kind the rule in targets.json gives it: the script's rule and its
+    `Plain` are run here over the worked week's records, once under the owner's rule and once under a stand-in rule that names another
+    reason and kind, written into a targets.json of their own, and every stop `Plain.between` returns must carry the rule's kind. A rule
+    typed into the script, or computed and never applied to the stops it sums, fails one of the two."""
+    import dataclasses
+    import tempfile
+    from collections import defaultdict
+    from . import targets
+    tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    # every top-level statement that names the rule, run in order; one that is not a plain assignment (`.add`, `|=`, an annotated
+    # assignment, an `if`) could change it in a way this run would not see, so the script must not have one
+    nodes = [n for n in tree.body if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+             and any(isinstance(x, ast.Name) and x.id in PLAIN_NAMES for x in ast.walk(n))]
+    if any(not isinstance(n, ast.Assign) for n in nodes):
+        return False
+    nodes += [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'Plain']
+    other = sorted({st.reason for st in records} - set(targets.EXTERNAL_REASONS))[:1]
+    if not nodes or not isinstance(nodes[-1], ast.ClassDef) or not other:
+        return False
+    code = compile(ast.Module(body=nodes, type_ignores=[]), str(path), 'exec')
+    for rule in (dict(targets.EXTERNAL), {**targets.EXTERNAL, 'kind': f'{targets.EXTERNAL_KIND} (a stand-in rule)', 'reasons': other}):
+        with tempfile.TemporaryDirectory() as folder:
+            held = Path(folder) / 'src' / 'investigator' / 'targets.json'
+            held.parent.mkdir(parents=True)
+            held.write_text(json.dumps({'external': rule}), encoding='utf-8')
+            namespace = {'json': json, 'Path': Path, 'replace': dataclasses.replace, 'date': date, 'defaultdict': defaultdict,
+                         'ROOT': Path(folder)}
+            try:
+                exec(code, namespace)
+                summed = namespace['Plain']({'stops': list(records), 'shifts': []}).between('stops', start, end)
+            except Exception:   # a script this cannot run cannot back the sentence either
+                return False
+        if sorted((st.stop_id, st.kind) for st in summed) != sorted(
+                (st.stop_id, rule['kind'] if st.reason in rule['reasons'] else st.kind) for st in records):
+            return False
+    return True
+
+
+def _loader_applies_the_rule(path):
+    """Whether the call that fills the store's `stops` table (`tables["stops"].append(...)`) gives each row its kind through
+    `targets.stop_kind`: the page says the store applies the rule there, as it loads the records."""
+    for call in ast.walk(ast.parse(Path(path).read_text(encoding='utf-8'))):
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr == 'append' \
+                and isinstance(call.func.value, ast.Subscript) and isinstance(call.func.value.slice, ast.Constant) \
+                and call.func.value.slice.value == 'stops' and getattr(call.func.value.value, 'id', None) == 'tables':
+            return any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == 'stop_kind'
+                       and getattr(c.func.value, 'id', None) == 'targets' for c in ast.walk(call))
+    return False
+
+
+def _stop_kinds(store, root, start, end, kinds, kept):
+    """The kinds the page names for planned maintenance and a power outage, and the owner's rule between a power outage's record and
+    the kind it is counted as (the coordinator's review of PR #191 at e48890c). The generator logs a power outage as maintenance; the
+    owner's rule (`external` in targets.json) counts it as External whatever its record says, the store applies the rule as it loads
+    the records (record_store.py, through `targets.stop_kind`), and the value goldens' `Plain` applies it too. Every word is read from
+    `targets`, the store's table and the worked week's own records, and the build fails when one of them no longer holds."""
+    from . import record_store, targets
+    first, last = start.isoformat(), end.isoformat()
+    with store._lock:
+        records = [st for day in store.production_days if first <= day <= last for st in store._day_records(day)['stops']]
+    table = {r['stop_id']: r['kind'] for r in store._fetch('SELECT stop_id, kind FROM stops WHERE production_date BETWEEN ? AND ?',
+                                                            [start, end], max(len(records), 1))}
+    if not records or len(table) != len(records) or any(table.get(st.stop_id) != targets.stop_kind(st.kind, st.reason) for st in records):
+        raise PageError('the store does not count each stop of the worked week as targets.stop_kind does: the page says it applies the '
+                        'owner\'s rule as it loads the records')
+    if not _loader_applies_the_rule(record_store.__file__):
+        raise PageError('in record_store.py the call that fills the stops table no longer gives each row its kind through '
+                        'targets.stop_kind: the page says the store applies the rule there, as it loads the records')
+    if not _plain_applies_the_rule(Path(root) / 'evals/make_value_goldens.py', records, start, end):
+        raise PageError('Plain no longer applies the owner\'s rule from targets.json: the page says the value goldens\' records count a '
+                        'power outage as the store does')
+    who, _, when = str(targets.EXTERNAL.get('source', '')).partition(', ')
+    try:
+        ruled = date.fromisoformat(when)
+    except ValueError:
+        raise PageError(f'the rule that counts a stop as {targets.EXTERNAL_KIND} has no date: {targets.EXTERNAL.get("source")}') from None
+    if who != 'owner':
+        raise PageError(f'the rule that counts a stop as {targets.EXTERNAL_KIND} is not the owner\'s ({targets.EXTERNAL.get("source")}): '
+                        'the page says it is')
+
+    def counted_as(reason):
+        return [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ? ORDER BY kind', [reason], 10)]
+
+    def logged_as(reason):
+        return sorted({st.kind for st in records if st.reason == reason})
+
+    out = {}
+    planned = 'Planned maintenance'    # "Scheduled" is planned maintenance (the coordinator's review of PR #191, item 7)
+    held, logged = counted_as(planned), logged_as(planned)
+    if len(held) != 1 or held != logged or held[0] not in kinds or held[0] == kept or planned in targets.EXTERNAL_REASONS:
+        raise PageError(f'the stops of {planned} are counted as {held} and logged as {logged}: the page says they are logged as one kind '
+                        'of their own, not the one asked')
+    out['kind.planned'] = _code(held[0])
+    external, reasons = targets.EXTERNAL_KIND, sorted(targets.EXTERNAL_REASONS)
+    logged = {reason: logged_as(reason) for reason in reasons}
+    beyond = [r['reason'] for r in store._fetch('SELECT DISTINCT reason FROM stops WHERE kind = ? AND reason NOT IN (SELECT unnest(?))',
+                                                [external, reasons], 10)]
+    if not reasons or beyond or external not in kinds or external == kept or any(counted_as(r) != [external] for r in reasons) \
+            or any(len(k) != 1 or k[0] == external for k in logged.values()):
+        raise PageError(f'the owner\'s rule counts {reasons} as {external}; the store counts them as '
+                        f'{ {r: counted_as(r) for r in reasons} }, also counts {beyond} as {external}, and the worked week\'s records '
+                        f'log them as {logged}: the page says the records log each as one other kind and the store counts it as {external}')
+    said = ' or '.join(f'{"an" if r[0].lower() in "aeiou" else "a"} {r.lower()}' for r in reasons)
+    out['kind.external'] = f'{said} {"is" if len(reasons) == 1 else "are"} counted as {_code(external)}'
+    as_logged = ' and '.join(f'{"an" if r[0].lower() in "aeiou" else "a"} {r.lower()} as {_code(logged[r][0])}' for r in reasons)
+    out['kind.rule'] = (f'The records log {as_logged}: {"it" if len(reasons) == 1 else "each"} is counted as {_code(external)} by the owner\'s '
+                        f'rule of {ruled.strftime("%-d %B %Y")} ({_code("external")} in {_code("targets.json")}), whatever kind its record '
+                        f'gives it. The store applies the rule as it loads the records ({_code("record_store.py")}, through '
+                        f'{_code("targets.stop_kind")}), so its {_code("stops")} table holds {said} as {_code(external)}; `plain`, the value '
+                        'goldens\' copy of the records ([below](#value-goldens-the-numbers-computed-a-second-way)), applies it too.')
+    out['value.plain'] = (f'{_code("Plain")}, in the same file, reads {_code("external")} from {_code("targets.json")} itself and counts {said} '
+                          f'as {_code(external)}, not as the {" or ".join(_code(k) for k in sorted({k[0] for k in logged.values()}))} its record '
+                          'logs, as the store does ([above](#the-question-and-its-reading)).')
+    return out
+
+
 def _constant(path, name):
     for node in ast.parse(Path(path).read_text(encoding='utf-8')).body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
@@ -326,12 +446,9 @@ def figures(root, store=None):
         raise PageError('the Read as line leaves out a limit that cuts rows')
     kinds = semantic.store_values('kind', store, mdl) or []
     out['kinds'] = ', '.join(_code(k) for k in kinds)
-    for name, reason in (('kind.planned', 'Planned maintenance'), ('kind.outage', 'Power outage')):
-        # the kind each is logged under, read from the records (item 7: "Scheduled" is planned maintenance)
-        held_kinds = [r['kind'] for r in store._fetch('SELECT DISTINCT kind FROM stops WHERE reason = ? ORDER BY kind', [reason], 10)]
-        if len(held_kinds) != 1 or held_kinds[0] not in kinds or held_kinds[0] == arguments['filters'].get('kind'):
-            raise PageError(f'the stops of {reason} are logged under the kinds {held_kinds}: the page says one kind, not the one asked')
-        out[name] = _code(held_kinds[0])
+    # the kind the store counts planned maintenance and a power outage under, the kind the worked week's records log each under, and
+    # the owner's rule between the two, read from targets (the coordinator's review of PR #191 at e48890c)
+    out.update(_stop_kinds(store, root, start, end, kinds, arguments['filters'].get('kind')))
     from . import targets
     # every lever a figure can carry (semantic._lever): a measure's, a band's, or a value's own (planned maintenance, a power outage)
     levers = sorted(({mdl.levers[m] for m in mdl.measures} | {b['lever'] for b in targets.BANDS.values() if b.get('lever')}
@@ -440,13 +557,15 @@ def figures(root, store=None):
         if listed:
             here = f'Here {", ".join(listed)} came back and {"is" if len(listed) == 1 else "are"} listed apart.'
         else:
-            # why none came back, read from the records: each set-apart value is logged under kinds the plan's kind filter does not keep
+            # why none came back, read from the store: each set-apart value is counted under kinds the plan's kind filter does not keep
+            # (a power outage by the owner's rule, whatever kind its record logs; the kinds sentence above names the rule)
             kept = valid.filters.get('kind')
-            logged = {v: [r['kind'] for r in store._fetch(f'SELECT DISTINCT kind FROM stops WHERE {dim_of} = ? ORDER BY kind', [v], 10)]
-                      for v in apart} if dim_of == 'reason' else {}
-            if kept is not None and logged and all(kinds and kept not in kinds for kinds in logged.values()):
-                here = (f'Here the kind filter keeps none of them ({"; ".join(f"{_code(v)} is logged as {", ".join(_code(k) for k in kinds)}" for v, kinds in logged.items())}, '
-                        f'never as {_code(kept)}), so the answer lists only the rows that rank.')
+            counted = {v: [r['kind'] for r in store._fetch(f'SELECT DISTINCT kind FROM stops WHERE {dim_of} = ? ORDER BY kind', [v], 10)]
+                       for v in apart} if dim_of == 'reason' else {}
+            if kept is not None and counted and all(kinds and kept not in kinds for kinds in counted.values()):
+                named = ' and '.join(f'{_code(v)} as {", ".join(_code(k) for k in kinds)}'
+                                     + (" (the owner's rule above)" if v in targets.EXTERNAL_REASONS else '') for v, kinds in counted.items())
+                here = f'Here the kind filter keeps none of them: the store counts {named}, never as {_code(kept)}, so the answer lists only the rows that rank.'
             else:
                 here = 'Here none of them came back before the last row that ranks, so the answer lists only the rows that rank.'
         out['compiled.limit'] = (f'The rows statement binds {valid.limit + extra} where the plan\'s limit is {valid.limit}: the plan\'s limit and '
