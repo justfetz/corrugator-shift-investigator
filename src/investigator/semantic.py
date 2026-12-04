@@ -648,7 +648,9 @@ class SemanticQuery:
     value_asc or dimension (the dimension's own order; the default for a time, shift or lane dimension);
     `limit` the rows returned, 1-MAX_LIMIT (the total is always over every row); `share` None or one value of the
     single group_by dimension whose row is returned whatever the limit, a zero row when it has no records (the review
-    of PR #155: the share of a value is that value's row, never the total)."""
+    of PR #155: the share of a value is that value's row, never the total); `each_shift` True puts each shift's value
+    beside the total, read by a statement of its own split by shift (the owner's no-window default, issue #172: all
+    shifts, each shift broken out beside the total)."""
     measure: str
     group_by: list = field(default_factory=list)
     filters: dict = field(default_factory=dict)
@@ -658,6 +660,7 @@ class SemanticQuery:
     limit: int = DEFAULT_LIMIT
     shift: int = None
     share: object = None
+    each_shift: bool = False
 
     def to_arguments(self):
         """The tool call's arguments: plain JSON, in a fixed order (a plan and a trace carry them); `share` only when set."""
@@ -665,13 +668,16 @@ class SemanticQuery:
                'filters': dict(self.filters), 'shift': self.shift, 'compare': self.compare, 'order': self.order, 'limit': self.limit}
         if self.share is not None:
             out['share'] = self.share
+        if self.each_shift:
+            out['each_shift'] = True   # only when set: every query before issue #172 keeps its arguments and its trace
         return out
 
     @classmethod
     def from_arguments(cls, arguments):
         if not isinstance(arguments, dict):
-            raise SemanticError('A semantic query is an object: measure, window, group_by, filters, shift, compare, order, limit, share')
-        unknown = set(arguments) - {'measure', 'window', 'group_by', 'filters', 'shift', 'compare', 'order', 'limit', 'share'}
+            raise SemanticError('A semantic query is an object: measure, window, group_by, filters, shift, compare, order, limit, share, '
+                                'each_shift')
+        unknown = set(arguments) - {'measure', 'window', 'group_by', 'filters', 'shift', 'compare', 'order', 'limit', 'share', 'each_shift'}
         if unknown:
             raise SemanticError(f'Unknown semantic query fields: {", ".join(sorted(unknown))}')
         values = {k: arguments[k] for k in arguments if arguments[k] is not None or k in ('compare', 'order', 'shift', 'window')}
@@ -924,8 +930,23 @@ def validate(query, store=None, mdl=None):
         if by[0] in filters:
             raise SemanticError(f'share names a value of {by[0]}, which is also a filter: the share of a value within itself is all of it')
         share = resolve_value(by[0], share, store, mdl) if store is not None else share
+    each_shift = query.each_shift
+    if each_shift not in (False, True):
+        raise SemanticError('each_shift is true or false')
+    if each_shift and (shift is not None or 'shift' in by or 'shift' in filters):
+        raise SemanticError('each_shift puts each shift beside the total of all shifts: it is asked with no shift named and no split by shift')
+    if each_shift and compare is not None:
+        raise SemanticError('each_shift and compare=prev are asked one at a time')
+    if each_shift and mdl.measures[measure]['agg'] == 'priced':
+        # a priced measure's shifts must add to its total in whole dollars, as the money ledger splits them (#164): not yet here
+        raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a priced measure\'s shifts are on its money card')
+    if each_shift and mdl.measures[measure]['agg'] == 'count_distinct':
+        # a paper change or a production day can fall in two shifts, so the shifts' counts do not add up to the total (#164's rule; the
+        # coordinator's round 1 on PR #192, item 4)
+        raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a distinct count\'s shifts can share a record, '
+                            'so they do not add up to its total')
     return SemanticQuery(measure=measure, group_by=by, filters=filters, window={'period': query.window['period'], 'anchor': query.window['anchor']},
-                         compare=compare, order=order, limit=limit, shift=shift, share=share)
+                         compare=compare, order=order, limit=limit, shift=shift, share=share, each_shift=each_shift)
 
 
 WORDS = {1: 'one', 2: 'two', 3: 'three'}
@@ -1633,7 +1654,7 @@ def run(query, store, rates=None, mdl=None):
         # each row's value of a measure read beside the ranking, from a statement of its own over the same records, split the same
         # way (its SQL and parameters on the receipt); a row whose slice it recorded nothing for reads a recorded zero for a count or
         # a sum and no value for a ratio, as the verified examples read it (examples.py)
-        sub = validate({**{k: v for k, v in query.to_arguments().items() if k != 'share'}, 'measure': name, 'compare': None,
+        sub = validate({**{k: v for k, v in query.to_arguments().items() if k not in ('share', 'each_shift')}, 'measure': name, 'compare': None,
                         'order': 'dimension', 'limit': MAX_LIMIT}, store, mdl)
         statement = next(s for s in compile_query(sub, mdl, bounds=(store._first, store._last)).statements if s.name == 'groups')
         got = _fetch(store, statement.sql, statement.params, MAX_LIMIT + 1)
@@ -1645,6 +1666,24 @@ def run(query, store, rates=None, mdl=None):
         empty = 0 if mdl.measures[name]['agg'] in ADDITIVE else None
         for row in rows:
             row[f'beside_{name}'] = values.get(row[query.group_by[0]], empty)
+    by_shift = None
+    if query.each_shift:
+        # each shift beside the total (issue #172, the owner's no-window default): the query's measure over the same records and window,
+        # split by shift, from a statement of its own (its SQL and parameters on the receipt), read as the total is read
+        sub = validate({**{k: v for k, v in query.to_arguments().items() if k not in ('share', 'each_shift')}, 'group_by': ['shift'],
+                        'compare': None, 'order': 'dimension', 'limit': MAX_LIMIT}, store, mdl)
+        statement = next(s for s in compile_query(sub, mdl, bounds=(store._first, store._last)).statements if s.name == 'groups')
+        got = _fetch(store, statement.sql, statement.params, MAX_LIMIT + 1)
+        if got and got[0]['groups'] > len(got):
+            raise SemanticError(f'{m["label"]} by shift beside the total has more rows than one request lists')
+        trace['sql'].append(statement.sql)
+        trace['parameters'].append([_plain(p) for p in statement.params])
+        by_shift = []
+        for r in got:
+            reading = _reading(mdl, sub, r, rates, basis, {'shift': r['d0']})
+            reading.pop('band_withheld', None)
+            by_shift.append({'shift': _plain(r['d0']), 'label': _label(mdl, 'shift', r['d0']), 'value': reading.get('value'),
+                             'source_count': r['source_count']})
     data = {'tool': TOOL, 'measure': query.measure, 'label': m['label'], 'unit': m['unit'], 'agg': m['agg'],
             'definition': m['description'], 'entity': mdl.measure_entities(query.measure)[0], 'group_by': list(query.group_by),
             'lever': _lever(mdl, query.measure, {}, query.filters),
@@ -1661,6 +1700,20 @@ def run(query, store, rates=None, mdl=None):
         data['share_row'] = share_row   # the index of the asked value's row (the last when the limit or no records left it out)
     if beside:
         data['beside'] = list(beside)   # each row's `beside_<measure>` (the owner's reason_ranking: stops and minutes per stop)
+    if by_shift is not None:
+        data['by_shift'] = by_shift   # each shift's value beside the total, in shift order (issue #172)
+        if m['agg'] == 'sum' and m['unit'] != '$' and not m['unit'].startswith('%') and isinstance(total.get('value'), float) \
+                and by_shift and all(isinstance(r['value'], float) for r in by_shift):
+            # each shift's figure as the card prints it, rounded so the shifts printed add up to the total printed (the money ledger's
+            # largest-remainder split, in the figure's last place; the coordinator's round 1 on PR #192, item 4): the tool's own row
+            # carries it, so the card states no number the tool did not return. A count's shifts add up as they are, and a ratio's are
+            # each shift's own ratio, which no total is the sum of.
+            from .shapes import figures_that_add
+            for row, shown in zip(by_shift, figures_that_add([r['value'] for r in by_shift], total['value'], m['unit'])):
+                row['shown'] = shown
+        elif m['agg'] == 'count':
+            for row in by_shift:
+                row['shown'] = row['value']
     for key in ('value', 'numerator', 'denominator', 'quantity'):
         if key in total:
             data[key] = total[key]
