@@ -54,21 +54,35 @@ REPLY_KINDS = ('query', 'clarify', 'refuse')
 SQL = re.compile(r'\b(?:select|insert|update|delete|drop|create|alter|attach|copy|pragma|with)\b[^"]*\b(?:from|into|table|database|as)\b|;',
                  re.I)
 DEFAULT_RULE = 'no_window_planner'
-# A day of the month with its month ("8 September", "the 8th of September", "September 8"): a window said, which the check leaves
-# unplaced (the coordinator's round 1 on PR #192, item 1), never the whole month
-MONTH_DAY = (rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{agent.MONTH_WORDS}\b"
-             rf"|\b{agent.MONTH_WORDS}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b")
-# A month word counts only in a date context (item 1: "which reasons may matter most" is not May): a preposition of time before
-# it ("in May", "for May", "during the month of May", "last May"), or a year after it ("May 2026")
-MONTH_SAID = (rf"\b(?:in|for|during|over|across|through|throughout|from|until|till|of|last|previous|prior)\s+(?:all\s+of\s+)?"
-              rf"(?:the\s+month\s+of\s+)?{agent.MONTH_WORDS}\b|\b{agent.MONTH_WORDS}\s+(?:19|20)\d\d\b")
+# The month names that are common words ("which reasons may matter most", "march"): they count as a month only in a date context.
+# Every other month's name counts wherever it is said ("September's", "this September", "September top reasons").
+COMMON_WORD_MONTHS = ('may', 'march')
+PLAIN_MONTHS = '(' + '|'.join(m for m in agent.MONTH_NAMES if m not in COMMON_WORD_MONTHS) + ')'
+SHORT_MONTHS = r'(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.?'
+# A day of the month with its month ("8 September", "the 8th of May", "September 8", "Sept 8"): a window said, which the check
+# leaves unplaced (the coordinator's round 1 on PR #192, item 1), never the whole month. Before "may" or "march" a number needs its
+# ordinal or "of" ("the 3rd of May"), so "which 3 may matter most" names no day.
+MONTH_DAY = (rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{PLAIN_MONTHS}\b|\b\d{{1,2}}(?:(?:st|nd|rd|th)\s+(?:of\s+)?|\s+of\s+)(?:may|march)\b"
+             rf"|\b{agent.MONTH_WORDS}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b"
+             rf"|\b{SHORT_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?\b|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{SHORT_MONTHS}(?!\w)")
+# A month said (item 1): a month's name in a date context, a preposition of time before it ("in May", "for May", "during the month of
+# May", "last May", "mid May"), a year after it ("May 2026") or its possessive ("May's"), or any other month's name wherever it is said
+MONTH_SAID = (rf"\b(?:in|for|during|over|across|through|throughout|from|until|till|of|last|previous|prior|early|mid|late)[\s-]+"
+              rf"(?:all\s+of\s+)?(?:the\s+month\s+of\s+)?{agent.MONTH_WORDS}\b|\b{agent.MONTH_WORDS}(?:\s+(?:19|20)\d\d\b|['’]s\b)"
+              rf"|\b{PLAIN_MONTHS}\b")
+# A part of a month ("mid September", "late August", "the end of August", "the first half of September"): a window said, left unplaced
+PART_OF_MONTH = (rf"\b(?:end|start|beginning|middle|mid|early|late|(?:first|second)\s+half)(?:\s+of)?[\s-]+(?:the\s+month\s+of\s+)?"
+                 rf"{agent.MONTH_WORDS}\b")
 # Date words that name a window `window_named` does not place: the question names a window (never the default), and the code checks
 # no dates for it ("two weeks ago", "the week before last", "since June", "the week of 7 September", a quarter, a year, a date; and,
-# item 1 of round 1, a weekday, "last year", an m/d date, "week N" and a day with its month)
+# item 1 of round 1, a weekday, "last year", an m/d date (never a fraction, "2/3 of the minutes"), "week N", a day with its month and
+# a part of a month)
 UNPLACED_DATE = (r"\bago\b|\bbefore\s+last\b|\bsince\b|\bweek\s+of\b|\bquarters?\b|\bq[1-4]\b|\b(?:19|20)\d\d\b|\b\d{4}-\d{2}-\d{2}\b"
                  r"|\b(?:past|last)\s+(?:\d+|two|three|four|five|six|several|few)\s+(?:days|weeks|months)\b"
-                 r"|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:last|previous|prior)\s+year\b"
-                 r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b(?:week|wk)\s*#?\s*\d{1,2}\b|" + MONTH_DAY)
+                 r"|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:mon|tues?|wed|thu|thur|thurs|fri)\b"
+                 r"|\b(?:last|previous|prior)\s+year\b"
+                 r"|\b(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/(?:\d{4}|\d{2}))?\b(?!\s*(?:of\b|%|ths?\b|rds?\b|nds?\b))"
+                 r"|\b(?:week|wk)\s*#?\s*\d{1,2}\b|" + MONTH_DAY + '|' + PART_OF_MONTH)
 
 INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
 {"query": QUERY}: the question read as one semantic query;
@@ -243,7 +257,7 @@ def window_words(question, mdl):
     relative = agent.relative_window(lower)
     if relative:
         return relative[0]
-    # a month by name counts only in a date context (MONTH_SAID) or with its day (MONTH_DAY): "may" the verb is no window
+    # a month by name counts as MONTH_SAID says ("may" and "march" only in a date context) or with its day (MONTH_DAY): "may" the verb is no window
     said = [s for s in agent.windows_said(lower) if not re.search(rf"\b{agent.MONTH_WORDS}\b", s[2])
             or any(m.start() < s[1] and s[0] < m.end() for p in (MONTH_SAID, MONTH_DAY) for m in re.finditer(p, lower))]
     if said:
@@ -414,13 +428,14 @@ class ReadBack:
                     raise Unread(f'the question names "{said}", {named_dates[0].isoformat()} to {named_dates[1].isoformat()}: '
                                  'write that window')
         try:
-            priced = self.mdl.measures[semantic.resolve_measure(query['measure'], self.mdl)]['agg'] == 'priced'
+            agg = self.mdl.measures[semantic.resolve_measure(query['measure'], self.mdl)]['agg']
         except semantic.SemanticError as exc:
             raise Unread(str(exc)) from None
-        # each shift beside the total, as the default asks; not for dollars yet, whose shifts must add to the total in whole dollars
-        # the way the money ledger splits them (#164), which a later change brings
+        # each shift beside the total, as the default asks; not where the shifts would not add up to the total (#164's rule): dollars,
+        # whose shifts add up only in whole dollars the way the money ledger splits them, which a later change brings, and a distinct
+        # count, whose shifts can share a record (round 1, item 4); the Read as line says so for both
         each_shift = 'window' in defaults and shift is None and 'shift' not in (query.get('group_by') or []) \
-            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None and not priced
+            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None and agg not in ('priced', 'count_distinct')
         arguments = {**query, 'window': window, 'shift': shift}
         if each_shift:
             arguments['each_shift'] = True
@@ -460,9 +475,10 @@ class ReadBack:
             words += ' (the question names no window: the week before, the plant\'s default)'
         if valid.each_shift:
             words += ' · each shift beside the total'
-        elif 'window' in defaults and SemanticAnswer.no_shifts_for_dollars(
+        elif 'window' in defaults and SemanticAnswer.no_shift_breakout(
                 {'measure': valid.measure, 'shift': valid.shift, 'group_by': valid.group_by, 'query': valid.to_arguments()}):
-            words += ' · ' + SemanticAnswer.PRICED_NO_SHIFTS
+            words += ' · ' + SemanticAnswer.no_shift_breakout(
+                {'measure': valid.measure, 'shift': valid.shift, 'group_by': valid.group_by, 'query': valid.to_arguments()})
         return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': words}
 
     def names_measure(self, question):
@@ -529,8 +545,9 @@ class ReadBack:
 
 class AdapterRound:
     """One question's round of the provider adapter: every call the question makes goes through one `AnthropicAnalyst`, so its
-    call cap (`ANALYST_MAX_CALLS`), its seconds (`ANALYST_SECONDS`, counted from the question's first call), its request and response
-    byte limits and the budget it reserves before each call hold for the question, never per call (the coordinator's round 1, item 6).
+    call cap (`ANALYST_MAX_CALLS`) and its seconds (`ANALYST_SECONDS`, counted from the start of the question's first call, after
+    `first()`) hold for the question, never per call (the coordinator's round 1, item 6). Its byte limits hold for each request and
+    each response, and it reserves the budget before each call.
     `first()` runs once, before the question's first call (the server counts the question against the day's rounds there);
     `around()` is a context manager around each call (the server holds a live slot for the call, never while the code checks)."""
 

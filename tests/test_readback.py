@@ -665,3 +665,82 @@ def test_fix_7_claude_md_says_every_semantic_answer_leads_with_its_reading(store
     assert 'Every semantic answer leads with its reading' in text and 'Every answer shows its reading' not in text
     result = answer(store, readback.ReadBack(store, client=ScriptedTestDouble(query())).read(REFUSED, PAGE)['url'])
     assert result['sections'][0].startswith('Read as: '), 'a semantic answer leads with its reading'
+
+
+# ---- The reviewer's check of d1e3ac5 (round 1): gaps in items 1, 4 and 6
+
+@pytest.mark.parametrize('question, window', [
+    ("what were September's top stacker reasons?", {'period': 'month', 'anchor': '2026-09-01'}),
+    ('top stacker reasons this September', {'period': 'month', 'anchor': '2026-09-01'}),
+    ('September top stacker reasons', {'period': 'month', 'anchor': '2026-09-01'}),
+    ('top stacker reasons in mid September', {'period': 'week', 'anchor': '2026-09-14'}),    # a part of a month: left unplaced
+    ('top stacker reasons in late August', {'period': 'week', 'anchor': '2026-08-24'}),
+    ('top stacker reasons at the end of August', {'period': 'week', 'anchor': '2026-08-31'}),   # never forced to all of August
+    ('top stacker reasons on Sept 8', {'period': 'day', 'anchor': '2026-09-08'}),
+    ('top stacker reasons on Tues', {'period': 'day', 'anchor': '2026-09-08'}),
+])
+def test_fix_1_the_month_and_day_words_people_write_name_a_window(store, question, window):
+    """A month's name counts anywhere but "may" and "march", which count only in a date context; a part of a month, a short month
+    with its day and a short weekday are windows said that the check leaves to the model, never null and never the whole month."""
+    planner = readback.ReadBack(store)
+    read = planner.query_of(stacker(window=window)['query'], question, PAGE)
+    assert read['defaults'] == [] and 'default=window' not in read['url'], read['url']
+    with pytest.raises(readback.Unread, match='the question names a window'):
+        planner.query_of(stacker(window=None)['query'], question, PAGE)
+
+
+@pytest.mark.parametrize('question', ['which 3 may matter most at the stacker', 'which stacker reasons are 2/3 of the minutes'])
+def test_fix_1_a_number_before_may_or_a_fraction_names_no_window(store, question):
+    planner = readback.ReadBack(store)
+    assert readback.window_words(question, semantic.model()) is None
+    assert planner.query_of(stacker(window=None)['query'], question, PAGE)['defaults'] == ['window']
+    with pytest.raises(readback.Unread, match='the question names no window'):
+        planner.query_of(stacker(window={'period': 'month', 'anchor': '2026-05-01'})['query'], question, PAGE)
+
+
+def test_fix_4_a_distinct_count_has_no_each_shift_breakdown_and_says_so(store):
+    """A paper change or a production day can fall in two shifts, so a distinct count's shifts do not add up to its total (179 paper
+    changes beside 53 + 68 + 68): the breakout is left out, as for dollars, the Read as line says so, and the query refuses it. A
+    count's shifts add up exactly, and a sum's are rounded to add up, each figure carried by the tool's own rows."""
+    week = {'period': 'week', 'anchor': '2026-09-07'}
+    for measure in ('paper_changes', 'production_days'):
+        with pytest.raises(semantic.SemanticError, match='distinct count'):
+            semantic.validate({'measure': measure, 'window': week, 'each_shift': True}, store)
+        read = readback.ReadBack(store).query_of({'measure': measure, 'window': None}, NO_WINDOW, PAGE)
+        assert 'each=shift' not in read['url'] and 'no each-shift breakdown' in read['read_as'], read['read_as']
+        assert 'no each-shift breakdown' in answer(store, read['url'])['sections'][0]
+    stops = semantic.run({'measure': 'stops', 'window': week, 'each_shift': True}, store)
+    assert sum(r['shown'] for r in stops['by_shift']) == stops['value']
+    minutes = semantic.run({'measure': 'downtime_minutes', 'filters': {'kind': 'Operator'}, 'window': week, 'each_shift': True}, store)
+    assert [r['shown'] for r in minutes['by_shift']] == [75.27, 69.95, 63.81] and round(sum(r['shown'] for r in minutes['by_shift']), 2) == 209.03
+
+
+def test_fix_6_the_server_counts_a_question_once_and_holds_a_live_slot_for_each_call(store, monkeypatch):
+    """The server's planner client: the day's round is counted once per question, before its first call, and a live slot is held for
+    each call and free between and after them. A transport test double stands in for the network; no model is called."""
+    from urllib.parse import quote
+    from investigator import anthropic_provider
+    from investigator.server import Workbench
+    monkeypatch.setenv('READBACK_PLANNER', '1')
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-' + 'x' * 40)
+    app = Workbench(store=store)
+    rounds, held, free = [], [], app.live_slots._value
+    real_round = app.daily_round
+
+    def counted_round():
+        rounds.append(1)
+        return real_round()
+    monkeypatch.setattr(app, 'daily_round', counted_round)
+    replies = [json.dumps(query(shift=2)), json.dumps(query())]   # the first is sent back (no shift named), the retry is right
+
+    def transport_test_double(payload, key, timeout):
+        held.append(app.live_slots._value)
+        return 200, iter([{'type': 'message_start', 'message': {'usage': {'input_tokens': 10, 'output_tokens': 0}}},
+                          {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': replies.pop(0)}},
+                          {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}}])
+    monkeypatch.setattr(anthropic_provider, 'stream_transport', transport_test_double)
+    seen = {}
+    target = app.question_url('day=2026-09-14&shift=2&q=' + quote(REFUSED), seen)
+    assert target.startswith('/corr/1/day/2026-09-14?measure=semantic') and seen['planner'] == {'kind': 'query', 'calls': 2, 'cached': False}
+    assert rounds == [1], 'one question, one round against the day\'s cap'
+    assert held == [free - 1, free - 1] and app.live_slots._value == free, 'a slot for each call, free after'

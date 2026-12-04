@@ -940,6 +940,11 @@ def validate(query, store=None, mdl=None):
     if each_shift and mdl.measures[measure]['agg'] == 'priced':
         # a priced measure's shifts must add to its total in whole dollars, as the money ledger splits them (#164): not yet here
         raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a priced measure\'s shifts are on its money card')
+    if each_shift and mdl.measures[measure]['agg'] == 'count_distinct':
+        # a paper change or a production day can fall in two shifts, so the shifts' counts do not add up to the total (#164's rule; the
+        # coordinator's round 1 on PR #192, item 4)
+        raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a distinct count\'s shifts can share a record, '
+                            'so they do not add up to its total')
     return SemanticQuery(measure=measure, group_by=by, filters=filters, window={'period': query.window['period'], 'anchor': query.window['anchor']},
                          compare=compare, order=order, limit=limit, shift=shift, share=share, each_shift=each_shift)
 
@@ -1697,6 +1702,18 @@ def run(query, store, rates=None, mdl=None):
         data['beside'] = list(beside)   # each row's `beside_<measure>` (the owner's reason_ranking: stops and minutes per stop)
     if by_shift is not None:
         data['by_shift'] = by_shift   # each shift's value beside the total, in shift order (issue #172)
+        if m['agg'] == 'sum' and m['unit'] != '$' and not m['unit'].startswith('%') and isinstance(total.get('value'), float) \
+                and by_shift and all(isinstance(r['value'], float) for r in by_shift):
+            # each shift's figure as the card prints it, rounded so the shifts printed add up to the total printed (the money ledger's
+            # largest-remainder split, in the figure's last place; the coordinator's round 1 on PR #192, item 4): the tool's own row
+            # carries it, so the card states no number the tool did not return. A count's shifts add up as they are, and a ratio's are
+            # each shift's own ratio, which no total is the sum of.
+            from .shapes import figures_that_add
+            for row, shown in zip(by_shift, figures_that_add([r['value'] for r in by_shift], total['value'], m['unit'])):
+                row['shown'] = shown
+        elif m['agg'] == 'count':
+            for row in by_shift:
+                row['shown'] = row['value']
     for key in ('value', 'numerator', 'denominator', 'quantity'):
         if key in total:
             data[key] = total[key]
