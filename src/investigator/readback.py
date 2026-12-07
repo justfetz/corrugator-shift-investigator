@@ -78,54 +78,84 @@ PART_OF_MONTH = (rf"\b(?:end|start|beginning|middle|mid|early|late|(?:first|seco
                  rf"{agent.MONTH_WORDS}\b")
 # ---- Date-like words (the coordinator's round 2 on PR #192, item 4). Lists of phrasings kept leaking, so the check reads word
 # classes, not phrasings: a phrase that names a window in English is built from a unit of time after a determiner ("the past
-# fortnight", "last weekend", "over the weekend", "the day before yesterday"), a calendar name (a weekday, a month), a date anchor
-# ("yesterday", "today", "ago", "year to date", "Q3") or a number in a date's shape ("9/8", "on 9-8", "on the 8th", "2026", "week 37").
-# Any one of them is a window said: the question names a window, so a null window goes back, and "the question names no window" is
-# never said. Words with a second sense count only in their date sense: a unit of time after "by", "per", "each", "which" or "how
-# many" is a split or a count, never a window ("downtime by day", "how many production days"), and before "shift" a shift ("the day
-# shift"); "quarter" before "of" is a share ("a quarter of the stops"); "since" and "until" are no date by themselves ("since the
-# knife change"), only the date after them is; a bare number is a count ("top 5", "5 stops"); an ordinal before a noun is an order
-# ("the 2nd shift"). `window_named` then places a window only when every date-like word of the question lies inside the words it
-# placed, and no word of extent ("since", "until", "before") stands before them: "the day before yesterday" is not yesterday,
-# "since June" is not June, "mid September" is not September; each is left to the model.
+# fortnight", "last weekend", "over the weekend", "the shutdown week", "the day before yesterday"), a calendar name (a weekday, a
+# month, a season), a date anchor ("yesterday", "ago", "year to date", "period-to-date", "month end", "Q3", "FY26") or a number in a
+# date's shape ("9/8", "on 9-8", "on the 8th", "2026", "week 37"). Any one of them is a window said: the question names a window, so
+# a null window goes back, and "the question names no window" is never said. One rule keeps words with a second sense to their date
+# sense: a time word names a window only when it heads its phrase. A noun after it makes it a modifier, never a window: "the night
+# crew", "the day shift", "the 2nd and 3rd shift", "stops of 5-10 minutes"; only the end, a stop, a possessive, a function word or
+# another date word may follow "the" with a unit, an ordinal or a number range (`HEADS`). A unit after "by" or "per" is a split ("downtime by
+# day"); a plural unit after a bare "the" is a set the question ranks ("the days with the most stops", "which of the production
+# days"), as a superlative before a unit ranks it ("the worst day"); "quarter" before "of" is a share ("a quarter of the stops");
+# "since" and "until" are no date by themselves ("since the knife change"), only the date after them is; a bare number is a count.
+# `window_named` then places a window only when every date-like word lies inside the words it placed, and no word that takes a part
+# of a window, an offset from it or its extent stands right before them (`PART_BEFORE`): "the day before yesterday" is not
+# yesterday, "the end of last month" is not last month, "since June" is not June; each is left to the model.
 CALENDAR_UNITS = r"(?:days?|nights?|mornings?|afternoons?|evenings?|weekends?|weeks?|fortnights?|months?|years?|yrs?|periods?)"
+SINGULAR_UNITS = r"(?:day|night|morning|afternoon|evening|weekend|week|fortnight|month|year|yr|period)"
 QUARTER = r"(?:quarters?|qtrs?)"   # a unit of time, or a share before "of" ("a quarter of the stops", but "the first quarter of 2026")
 CLOCK_UNITS = r"(?:hours?|hrs?)"   # "hours" is also a measure's unit ("the hours lost"): a window only after last, past, previous or next
-DETERMINER = r"(?:this|that|these|those|last|past|previous|prior|next|coming|current|recent|same|the|few|several|couple\s+of)"
-NUMBER_WORD = r"(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|few|several)"
-UNIT_MODIFIER = rf"(?:{NUMBER_WORD}|production|calendar|working|work|business|accounting|fiscal|4-4-5|full|whole|entire|first|second|third|fourth|final|other)"
+SEASONS = r"(?:summer|winter|spring|fall|autumn)"   # "fall" and "spring" are verbs and parts too: a season only after a determiner of time
+WEEKDAY_NAMES = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+STRONG_DETERMINER = r"(?:this|that|these|those|last|past|previous|prior|next|coming|current|recent|few|several|couple(?:\s+of)?)"
+NUMBER_WORD = r"(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|few|several|couple(?:\s+of)?|dozen)"
+# a word between the determiner and the unit: a number, or any word but a function word, a superlative (a ranking: "the worst day") or
+# a word of a split ("the stops per day")
+UNIT_MODIFIER = (rf"(?:{NUMBER_WORD}|(?!(?:per|by|each|every|a|an|of|in|on|at|for|with|and|or|to|the|which|what|how|many|most|least|top|"
+                 rf"bottom|worst|best|same|\w+est|this|that|these|those|last|past|previous|prior|next|{CALENDAR_UNITS}|{SEASONS}|"
+                 rf"{WEEKDAY_NAMES}|{agent.MONTH_WORDS[1:-1]})\b)[a-z0-9][a-z0-9'’-]*)")
 ORDINAL_WORDS = (r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|"
                  r"sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[\s-]+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|"
                  r"thirtieth|thirty[\s-]+first)")
 DAY_ORDINAL = rf"(?:(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)|{ORDINAL_WORDS})"
-WEEKDAYS = r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:mon|tues?|wed|thu|thur|thurs|fri|sat|sun)\b"
+WEEKDAYS = rf"\b{WEEKDAY_NAMES}s?\b|\b(?:mon|tues?|wed|thu|thur|thurs|fri)\b"   # "sat" and "sun" are words: their full names only
+# what may follow a time word that heads its phrase: the end, a stop, a possessive, a function word or another date word, never a noun
+HEADS = (rf"(?=\s*(?:$|[?.!,;:)])|['’]s?\b|\s+(?:of|to|through|thru|until|till|at|in|on|for|from|before|after|ago|so|vs|versus|compared|"
+         rf"against|than|was|were|is|did|last|this|next|previous|prior|past|week|month|year|yesterday|today|tonight|{WEEKDAY_NAMES}|"
+         rf"{agent.MONTH_WORDS[1:-1]})\b)")
+TO_DATE_WORDS = r"(?:week|month|period|quarter|year)[\s-]+to[\s-]+date|[wmpqy]td"
 # each pattern's group `w` is the date-like word a placement must hold; the whole match is the words a send-back quotes
 DATE_LIKE = (
-    # a unit of time after a determiner, never in a split, a count, a share or a shift's name
-    rf"(?<!\bby\s)(?<!\bper\s)\b{DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{CALENDAR_UNITS})\b(?!\s+shifts?\b)",
-    rf"(?<!\bby\s)(?<!\bper\s)\b{DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{QUARTER})\b(?!\s+of\b(?!\s+(?:the\s+)?(?:year|(?:19|20)\d\d)\b))(?!\s+shifts?\b)",
+    # a unit of time after a determiner of time ("last weekend", "the past couple weeks", "this summer"), never in a split
+    rf"(?<!\bby\s)(?<!\bper\s)\b{STRONG_DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{CALENDAR_UNITS}|{SEASONS})\b(?!\s+shifts?\b)",
+    # ... after a bare "the": one unit heading its phrase ("over the weekend", "the shutdown week", "the day before yesterday"); a
+    # plural there is a set ranked ("the days with the most stops"); after "of" it is the part a noun takes ("the time of the day",
+    # "the rest of the day"), a window only as a part of a window says it ("the end of the month", below)
+    rf"(?<!\bby\s)(?<!\bper\s)(?<!\bof\s)\bthe\s+(?:{UNIT_MODIFIER}[\s-]+){{0,1}}"
+    rf"(?P<w>{SINGULAR_UNITS})\b{HEADS}",
+    rf"\bin\s+the\s+(?P<w>{SEASONS})\b{HEADS}",
+    rf"(?<!\bby\s)(?<!\bper\s)\b(?:{STRONG_DETERMINER}|the)\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{QUARTER})\b"
+    rf"(?!\s+of\b(?!\s+(?:the\s+)?(?:year|(?:19|20)\d\d)\b))(?!\s+shifts?\b)",
     rf"\b(?:last|past|previous|prior|next)\s+(?:{NUMBER_WORD}\s+)?(?P<w>{CLOCK_UNITS})\b",
     rf"\b{NUMBER_WORD}\s+(?:{CALENDAR_UNITS}|{CLOCK_UNITS})\s+(?P<w>ago|back|earlier)\b",
     r"\b(?P<w>yesterday|today|tonight|tomorrow|overnight|ago|recently|lately)\b",
-    r"\b(?P<w>(?:week|month|period|quarter|year)\s+to\s+date|[wmpqy]td)\b",
-    r"\b(?P<w>q[1-4]|p(?:1[0-3]|[1-9])|(?:week|wk|period|month|quarter|qtr)\s*#?\s*\d{1,2})\b",
-    r"\b(?:last|previous|prior|yesterday['’]?s?)\s+(?P<w>shift)\b",   # the shift before the page's: another day's, perhaps
+    rf"\b(?P<w>{TO_DATE_WORDS})\b",
+    r"\b(?P<w>(?:month|quarter|year|period)[\s-]end|end\s+of\s+(?:the\s+)?(?:day|night|week|month|quarter|year|period))\b",
+    r"\b(?P<w>q[1-4]|p(?:1[0-3]|[1-9])|fy\s*'?\d{2,4}|ww\s*\d{1,2}|(?:week|wk|period|month|quarter|qtr)\s*#?\s*\d{1,2})\b",
+    rf"\b(?:last|previous|prior|past|next|yesterday['’]?s?)\s+(?:{NUMBER_WORD}\s+)?(?P<w>shifts?)\b",   # the shifts before the page's
     rf"(?P<w>{WEEKDAYS})",
+    r"\b(?P<w>(?:jan|feb|apr|jun|jul|aug|sept?|oct|nov|dec)\.?)(?!\w)",   # a short month ("mar" and "may" are words)
     rf"(?P<w>{PART_OF_MONTH})",
     rf"(?P<w>{MONTH_DAY})",
     MONTH_SAID,   # a month's name in a date context: the name itself (its first group that matched) is the word, below
     r"\b(?P<w>(?:19|20)\d\d|\d{4}-\d{2}-\d{2})\b",
-    r"\b(?P<w>(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/(?:\d{4}|\d{2}))?)\b(?!\s*(?:of\b|%|ths?\b|rds?\b|nds?\b))",
-    r"(?:\b(?:on|since|from|until|till|before|after|through|thru|for|of)\s+)(?P<w>(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])(?:-(?:\d{4}|\d{2}))?)\b",
-    # an ordinal day: "the 8th", "the eighth", never an ordinal before a noun ("the 2nd shift", "the first reason"): only the end, a
-    # stop, a function word or another date word may follow it
-    rf"\bthe\s+(?P<w>{DAY_ORDINAL})(?=\s*(?:$|[?.!,;])|\s+(?:of|and|or|to|through|thru|until|till|at|in|on|for|from|last|this|next|"
-    rf"previous|prior|past|week|month|year|yesterday|today|tonight|ago|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
-    rf"{agent.MONTH_WORDS[1:-1]})\b)",
+    # an m/d date, never a fraction ("2/3 of the minutes", "1/2 inch", "1/2 hour")
+    r"\b(?P<w>(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/(?:\d{4}|\d{2}))?)\b"
+    r"(?!\s*(?:of\b|%|ths?\b|rds?\b|nds?\b|(?:inch|inches|hours?|hrs?|minutes?|mins?|ft|feet|lbs?|msf|percent)\b|\"))",
+    # a month-day with a hyphen, heading its phrase: "on 9-8", never a range of a quantity ("stops of 5-10 minutes")
+    rf"(?:\b(?:on|since|from|until|till|before|after|through|thru|for|of)\s+)(?P<w>(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])"
+    rf"(?:-(?:\d{{4}}|\d{{2}}))?)\b{HEADS}",
+    # an ordinal day heading its phrase: "the 8th", "the eighth", "the 8th and 9th", never ordinals before a noun ("the 2nd shift",
+    # "the 2nd and 3rd shift", "the first reason")
+    rf"\bthe\s+(?P<w>{DAY_ORDINAL})(?:\s*(?:,|and|or|&)\s*(?:the\s+)?{DAY_ORDINAL})*"
+    rf"(?:(?!\s+of\b){HEADS}|(?=\s+of\s+(?:the\s+|this\s+|last\s+|next\s+|previous\s+)?(?:month|week|year|period|quarter|{agent.MONTH_WORDS[1:-1]})\b))",
 )
-# a word of extent before a date: the window runs from, to or around it, so the date alone is not the window ("since June")
-EXTENT_BEFORE = (r"\b(?:since|from|until|till|through|thru|before|after|between|starting|beginning|ending|as\s+of|up\s+to|prior\s+to)\s+"
-                 r"(?:(?:the|this|last|previous|prior|past|current|early|mid|late|end\s+of|start\s+of|in|on|of|during)\s+)*$")
+# a word that takes a part of a window, an offset from it or its extent, right before the placed words: the window is not the
+# placed one ("the end of last month", "early last week", "the first 3 days of last week", "the day before yesterday", "since June")
+PART_BEFORE = (rf"(?:\b(?:since|from|until|till|through|thru|before|after|between|starting|beginning|ending|as\s+of|up\s+to|prior\s+to)\s+"
+               rf"|\b(?:end|start|beginning|middle|mid|half|rest|part|remainder|bulk|early|late)(?:\s+of)?[\s-]+"
+               rf"|\b(?:first|last|final|second)\s+(?:{NUMBER_WORD}\s+)?(?:{CALENDAR_UNITS}|{CLOCK_UNITS}|shifts?)\s+of\s+)"
+               rf"(?:(?:the|this|last|previous|prior|past|current|in|on|of|during)\s+)*$")
 
 
 def date_spans(lower):
@@ -319,15 +349,19 @@ def window_named(question, day, mdl):
     lower = agent.correct_typos(agent.read_shorthand(str(question).lower()))
     placed = None   # (start, end of the words placed, (first, last))
     ytd = re.search(semantic_parse.ytd_pattern(mdl), lower)
-    relative = agent.relative_window(lower)
+    # the one window before the page's ("last week", "yesterday"), unless a comparison makes it a base ("vs last week"); any other
+    # window said beside it is a date word outside it, below, so a month's name is no reason to leave it (agent.relative_window's is:
+    # "which reasons may matter last week" names last week)
+    found = [] if re.search(agent.RELATIVE_BASE, lower) else \
+        [(m, grain) for grain, pattern in agent.RELATIVE_WINDOWS for m in re.finditer(pattern, lower)]
+    relative = found[0] if len(found) == 1 else None
     this = re.search(r"\b(?:this|current)\s+(?:production\s+)?(day|week|month|(?:accounting\s+|fiscal\s+|4-4-5\s+)?period)\b", lower)
     month = re.search(MONTH_SAID, lower)   # a month word in a date context only ("in May", never "may matter")
     if ytd:
         placed = (*ytd.span(), (day_of(int(day[:4]), 1, 1), day_of.fromisoformat(day)))
     elif relative:
-        found = [m for _, pattern in agent.RELATIVE_WINDOWS for m in re.finditer(pattern, lower) if m[0] == relative[0]]
         _, _, start, end = parse_window({'period': relative[1], 'anchor': day})
-        placed = (*found[0].span(), previous_window(relative[1], start, end))
+        placed = (*relative[0].span(), previous_window(relative[1], start, end))
     elif this:
         grain = 'fiscal' if 'period' in this[1] else this[1]
         placed = (*this.span(), tuple(parse_window({'period': grain, 'anchor': day})[2:]))
@@ -339,7 +373,7 @@ def window_named(question, day, mdl):
     if placed is None:
         return None
     start, end, dates = placed
-    if any(s < start or e > end for s, e, _ in date_spans(lower)) or re.search(EXTENT_BEFORE, lower[:start]):
+    if any(s < start or e > end for s, e, _ in date_spans(lower)) or re.search(PART_BEFORE, lower[:start]):
         return None   # more date words than the placed ones ("the day before yesterday", "in May last year"), or "since June"
     return dates
 
@@ -352,16 +386,17 @@ def window_words(question, mdl):
     relative = agent.relative_window(lower)
     if relative:
         return relative[0]
-    # a month by name counts as MONTH_SAID says ("may" and "march" only in a date context) or with its day (MONTH_DAY): "may" the verb is no window
-    said = [s for s in agent.windows_said(lower) if not re.search(rf"\b{agent.MONTH_WORDS}\b", s[2])
-            or any(m.start() < s[1] and s[0] < m.end() for p in (MONTH_SAID, MONTH_DAY) for m in re.finditer(p, lower))]
+    # a window the router's words say counts where the word-class rule (`date_spans`) finds a date word in it: "may" the verb is no
+    # month, "the day with the most stops" a ranking of days, "the day crew" a crew (round 2, item 4)
+    spans = date_spans(lower)
+    said = [s for s in agent.windows_said(lower) if any(start < s[1] and s[0] < end for start, end, _ in spans)]
     if said:
         return said[0][2]
-    to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(r"\b(?:week|month|period|quarter)\s+to\s+date\b|\b[wmpq]td\b", lower)
+    to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(rf"\b(?:{TO_DATE_WORDS})\b", lower)
     if to_date:
         return to_date[0].strip()
-    other = date_spans(lower)   # any other date-like word (round 2, item 4): a window the model may write and this file does not place
-    return other[0][2] if other else None
+    # any other date-like word (round 2, item 4): a window the model may write and this file does not place
+    return spans[0][2] if spans else None
 
 
 class ReadBack:

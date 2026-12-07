@@ -927,32 +927,64 @@ def test_round2_fix_4_a_share_or_an_event_is_no_window(store, question):
         planner.query_of(stacker(window={'period': 'month', 'anchor': '2026-05-01'})['query'], question, PAGE)
 
 
-# The rule behind item 4, over phrasings no test lists: word classes, combined
-DETERMINERS = ('this', 'that', 'last', 'past', 'previous', 'prior', 'next', 'the', 'the last', 'the past', 'over the', 'in the last two',
-               'the past three', 'several', 'the first', 'the whole')
+# The rule behind item 4, over phrasings no test lists: word classes, combined. A determiner of time takes any unit; a bare "the"
+# takes one unit heading its phrase (a plural after it is a set the question ranks: "the days with the most stops").
+DETERMINERS = ('this', 'that', 'last', 'past', 'previous', 'prior', 'next', 'the last', 'the past', 'over the last two', 'in the last two',
+               'the past three', 'several', 'the past couple', 'these')
+BARE = ('the', 'over the', 'during the', 'the whole', 'the shutdown', 'the holiday')
 UNITS = ('day', 'days', 'night', 'morning', 'weekend', 'week', 'weeks', 'fortnight', 'month', 'months', 'quarter', 'year', 'period')
+SINGULAR = tuple(u for u in UNITS if not u.endswith('s'))
 DATE_WORDS = ('monday', 'on tues', 'friday', 'yesterday', 'today', 'tonight', 'three weeks ago', '2 months back', 'q3', 'p9', 'ytd', 'mtd',
-              'week to date', 'week 37', 'wk 37', 'in 2025', 'on 2026-09-08', 'on 9/8', 'on 9-8', 'on the 8th', 'on the eighth',
-              'the 3rd of may', 'in june', 'august', 'sept 8', '8 sep', 'mid september', 'the end of august', 'in may', 'for march',
-              'the last 24 hours', 'last shift')
+              'week to date', 'period-to-date', 'month-to-date', 'week 37', 'wk 37', 'ww37', 'fy26', 'in 2025', 'on 2026-09-08', 'on 9/8',
+              'on 9-8', 'on the 8th', 'on the eighth', 'on the 8th and 9th', 'on the 8th at the stacker', 'the 3rd of may', 'in june',
+              'august', 'in sept', 'aug', 'sept 8', '8 sep', 'mid september', 'the end of august', 'in may', 'for march', 'at month end',
+              'at the end of the month', 'this summer', 'in the fall', 'the last 24 hours', 'last shift', 'the last 3 shifts')
 NOT_DATES = ('by day', 'per week', 'by month', 'each day', 'which day', 'what week', 'how many production days', 'on the day shift',
              'the night shift', 'a quarter of the stops', 'three quarters of the minutes', 'one quarter of the downtime', 'since the knife change',
              'until the splice', 'top 5', 'the top 10', 'the 2nd shift', 'may the 3rd shift', '5 stops', '2/3 of the minutes', 'the hours lost',
-             'which reasons may matter', 'march through the list', 'fix first', 'the first reason')
+             'which reasons may matter', 'march through the list', 'fix first', 'the first reason',
+             # the reviewer's check of round 2: a ranking of days, a crew, ordinals joined before a noun, a range of a quantity, a word
+             'on the days with the most stops', 'on the 3 days with the most stops', 'on the production days', 'which of the production days',
+             'on the worst day', 'the day with the most stops', 'the week with the most setups', 'on the night crew', 'on the weekend crew',
+             'on the evening crew', 'on the day crew', 'on the 2nd and 3rd shift', 'on the first or second shift', 'the first of the reasons',
+             'with stops of 5-10 minutes', 'for 2-3 minutes', 'for the time the roll sat at the splicer', 'for the rest of the day',
+             'by the time of the day', 'on the same day as a splice', 'over 1/2 inch of trim', 'when speeds fall at the splicer',
+             'for the spring at the splicer')
 
 
-@pytest.mark.parametrize('words', [f'{d} {u}' for d in DETERMINERS for u in UNITS] + list(DATE_WORDS))
+@pytest.mark.parametrize('words', [f'{d} {u}' for d in DETERMINERS for u in UNITS] + [f'{b} {u}' for b in BARE for u in SINGULAR]
+                         + list(DATE_WORDS))
 def test_round2_fix_4_a_unit_of_time_after_a_determiner_a_calendar_name_or_a_date_shape_is_a_window_said(words):
     mdl = semantic.model()
     question = f'top stacker downtime reasons {words}'
     assert readback.window_words(question, mdl), question
-    assert readback.date_spans(agent.read_shorthand(question.lower())), question
+    assert readback.date_spans(agent.correct_typos(agent.read_shorthand(question.lower()))), question
 
 
 @pytest.mark.parametrize('words', NOT_DATES)
 def test_round2_fix_4_a_split_a_count_a_share_an_event_or_an_order_is_no_window(words):
     question = f'top stacker downtime reasons {words}'
     assert readback.window_words(question, semantic.model()) is None, question
+
+
+@pytest.mark.parametrize('words', NOT_DATES)
+def test_round2_fix_4_a_word_that_is_no_window_never_unplaces_a_window_said(words):
+    """A word with a second sense, beside a window the check places, leaves the placement on: a May window for "last week" is sent
+    back (the reviewer's check of round 2: "which of the days last week" with May 2026 was answered for May)."""
+    from datetime import date
+    question = f'top stacker downtime reasons {words} last week'
+    assert readback.window_named(question, PAGE.production_day, semantic.model()) == (date(2026, 9, 7), date(2026, 9, 11)), question
+
+
+@pytest.mark.parametrize('part', ['at the end of', 'early', 'mid', 'late', 'the first half of', 'the start of', 'the middle of',
+                                  'the first 3 days of', 'the rest of', 'the day before', 'the week after', 'since', 'until'])
+def test_round2_fix_4_a_part_of_a_placed_window_is_never_the_whole_window(store, part):
+    """"the end of last month" is not last month: the placement is off and the model's window stands in one call."""
+    question = f'what were my top stacker reasons {part} last month?'
+    assert readback.window_named(question, PAGE.production_day, semantic.model()) is None, question
+    week = stacker(window={'period': 'week', 'anchor': '2026-08-24'})
+    planner = readback.ReadBack(store)
+    assert planner.query_of(week['query'], question, PAGE)['defaults'] == []
 
 
 PLACED = (('last week', ('2026-09-07', '2026-09-11')), ('yesterday', ('2026-09-11', '2026-09-11')), ('this week', ('2026-09-14', '2026-09-18')),
