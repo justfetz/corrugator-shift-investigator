@@ -1025,3 +1025,5 @@ def test_round2_fix_5_asking_says_the_read_as_line_leads_the_card():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / 'docs' / 'ASKING.md').read_text(encoding='utf-8')
     assert 'line under its findings' not in text and 'Every semantic card leads with a **Read as** line, before any figure' in text
+    sql = (Path(__file__).resolve().parents[1] / 'docs' / 'SQL.md').read_text(encoding='utf-8')   # the page #191 brought, caught up
+    assert 'reading under its findings' not in sql and 'The answer leads with its reading, before any figure' in sql
