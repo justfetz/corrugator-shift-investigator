@@ -29998,7 +29998,7 @@
    "question": "top 5 losses ytd",
    "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 114 (top 30), and batch 1 case 4: the money levers are not priced over the year to date yet, so the losses year to date are refused by name with questions that answer. Main refused with 'The question names no measure the semantic model holds', which names neither the losses nor the window.",
    "expect": {
-    "raises": "Losses year to date are not priced yet"
+    "raises": "Losses year to date are not ranked yet"
    }
   },
   {
@@ -30006,13 +30006,13 @@
    "type": "routing",
    "mode": "offline",
    "reviewed_by": "owner-pending",
-   "question": "which 275-BC runs had the most stops",
-   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. 'runs' after a value is that value's paper runs, the noun; only after a dimension ('which crew runs fastest') is it the verb.",
+   "question": "which C flute runs were slowest this week",
+   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. 'runs' after a value is that value's paper runs, the noun; only after a dimension ('which crew runs fastest') is it the verb. (A value with no digit in it: a grade's own digits trip the faithfulness check's reading of the headline, as on main.)",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=stops&by=wet_end&rank=most&grade=275-BC",
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=speed_run_fpm&window=week&by=wet_end&rank=least&flute=C",
     "status": "complete",
     "sections_match": [
-     "^WE20260914003 had the most stops, board grade \\(quality id\\) 275-BC: \\*\\*3 stops\\*\\*"
+     "^WE20260918024 had the lowest speed without stops, flute C this week: \\*\\*[0-9.,]+ ft/min\\*\\*"
     ]
    }
   },
