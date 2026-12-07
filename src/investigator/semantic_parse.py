@@ -386,6 +386,13 @@ class Item:
     said: list = field(default_factory=list)   # the measure entries of a phrase read as a value here ("shear", "order changes")
 
 
+def _joined_values(span, vocab):
+    """True when the words either side of the span's "and" are each a value of one same dimension ("operator and maintenance")."""
+    j = span.index('and', 1)
+    dims = [{e[1] for e in vocab.get((span[k],), []) if e[0] == 'value'} for k in (j - 1, j + 1)]
+    return bool(dims[0] & dims[1])
+
+
 def _items(text, vocab):
     """The question's tokens as items, longest vocabulary phrase first; `|` separates spans already read."""
     tokens = tokens_of(text)
@@ -402,6 +409,18 @@ def _items(text, vocab):
             if span in UNITS and n > 1:
                 found = Item('unit', ' '.join(span), i, value=UNITS[span])
                 break
+            if span == ('runs',) and out and out[-1].kind == 'vocab' and any(e[0] in ('dimension', 'value') for e in out[-1].entries or []):
+                # "which crew runs fastest", "the grade that runs slowest": after a dimension or a value, "runs" is what it does, the verb,
+                # never the paper-run dimension (issue #166, row 107: crew and paper run were split together, led by one run's speed)
+                found = Item('filler', 'runs', i)
+                break
+            if span in vocab and 'and' in span[1:-1] and i + n < len(tokens) and tokens[i + n] in ('%', 'percent', 'pct') \
+                    and _joined_values(span, vocab):
+                # "operator and maintenance downtime %": two values of one dimension joined in a measure's label, with the percent asked,
+                # are each kind's own % against its own band, never the combined measure (issue #166, row 18, batch 1 case 1, approved by
+                # the owner on 2026-11-14; comment 6886610714: a question that names a kind leads with that kind): read word by word, as
+                # "maintenance and operator downtime %" is
+                continue
             if span in vocab:
                 found = Item('vocab', ' '.join(span), i, entries=list(vocab[span]))
                 break
@@ -2163,6 +2182,11 @@ def _assign(reading, items, mdl, store, a, context):
                        for m in (('reject_sqft', 'reject_sheets') if rejected else ('downtime_minutes', 'reject_sqft', 'trim_sqft'))])
     # a duration asked ("took the most minutes", "the most time"): the suggestions offer the model's minutes, never stops or setups
     timed = 'min' in units or a['ask_unit'] == 'min' or any(w in TIME_WORDS for w in leftover)
+    if measure is None and values and not group_by and not leftover and not units and re.search(r"\bhow\s+much\b", reading.question, re.I) \
+            and {it.value[0] for _, it in values if isinstance(it.value, tuple)} == {'grade'} and all(isinstance(it.value, tuple) for _, it in values):
+        # "how much 200-C did we run in sept": how much of a board grade is the volume of it that ran, in MSF (issue #166, row 50: the
+        # grade totals answered every grade, 200-C dropped)
+        measure = 'msf'
     if measure is None:
         raise Refused('The question names no measure the semantic model holds',
                       _suggest(mdl, reading, None, group_by[0] if group_by else None, rank or speed_rank,

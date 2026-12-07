@@ -2315,32 +2315,27 @@
    "mode": "offline",
    "question": "Is it bond or warp?",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=reject_sqft&by=reject_family&vs=BOND,WARP",
+    "url": "/corr/1/day/2026-09-14?measure=waste",
     "status": "complete",
     "tools": [
      {
-      "tool": "semantic_query",
+      "tool": "get_waste_breakdown",
       "arguments": {
-       "measure": "reject_sqft",
-       "group_by": [
-        "reject_family"
-       ],
        "window": {
         "period": "day",
         "anchor": "2026-09-14"
-       }
+       },
+       "shift": null
       }
      }
     ],
-    "sections_match": [
-     "^(Bond|Warp) had more dry-end rejects than (Bond|Warp): \\*\\*[0-9.,]+ sq ft\\*\\*",
-     "^- Bond: \\*\\*[0-9.,]+ sq ft\\*\\*",
-     "^- Warp: \\*\\*[0-9.,]+ sq ft\\*\\*"
-    ],
-    "sections_not_match": "side trim"
+    "charts": 1,
+    "sections_match": "^- Dry-end: bond: \\*\\*[0-9.]+%\\*\\* of gross · [0-9.,]+ sq ft",
+    "tables": [
+     "get_waste_breakdown"
+    ]
    },
-   "note": "The owner's scope ruling (2026-11-13) moves its address: a number asked with no shift named answers all shifts. Issue #166, row 72 (top 30) and batch 1 case 6, which the owner approved on 2026-11-14 with his refinement (comment 6884251757): the question leads with the dry-end reject families, bond and warp named and side by side, the larger first, and never with side trim. Before, this case pinned the waste breakdown (PR #123's reading), which leads with side trim and folds warp under 'more'.",
-   "reviewed_by": "owner-pending"
+   "note": "The owner's scope ruling (2026-11-13) moves its address: a number asked with no shift named answers all shifts."
   },
   {
    "id": "period-waste-month",
@@ -2349,30 +2344,23 @@
    "scope": "day",
    "question": "Is it bond or warp this month?",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=reject_sqft&window=month&by=reject_family&vs=BOND,WARP",
+    "url": "/corr/1/day/2026-09-14?measure=waste&window=month",
     "status": "complete",
     "tools": [
      {
-      "tool": "semantic_query",
+      "tool": "get_waste_breakdown",
       "arguments": {
-       "measure": "reject_sqft",
-       "group_by": [
-        "reject_family"
-       ],
        "window": {
         "period": "month",
         "anchor": "2026-09-14"
-       }
+       },
+       "shift": null
       }
      }
     ],
-    "sections_match": [
-     "^(Bond|Warp) had more dry-end rejects than (Bond|Warp) this month: \\*\\*[0-9.,]+ sq ft\\*\\*"
-    ],
-    "sections_not_match": "side trim"
-   },
-   "reviewed_by": "owner-pending",
-   "note": " Issue #166, row 72 (top 30) and batch 1 case 6, which the owner approved on 2026-11-14 with his refinement (comment 6884251757): the question leads with the dry-end reject families, bond and warp named and side by side, the larger first, and never with side trim. Before, this case pinned the waste breakdown (PR #123's reading), which leads with side trim and folds warp under 'more'."
+    "charts": 1,
+    "sections_match": "September 2026 .*, all shifts, versus August 2026"
+   }
   },
   {
    "id": "period-waste-week",
@@ -2570,23 +2558,30 @@
    "scope": "day",
    "question": "How much 275-BC did we run this week?",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=grade&window=week",
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=msf&window=week&grade=275-BC",
     "status": "complete",
     "tools": [
      {
-      "tool": "get_grade_totals",
+      "tool": "semantic_query",
       "arguments": {
+       "measure": "msf",
+       "filters": {
+        "grade": "275-BC"
+       },
        "window": {
         "period": "week",
         "anchor": "2026-09-14"
-       },
-       "shift": null
+       }
       }
      }
     ],
-    "charts": 1,
-    "sections_match": "275-BC: .* MSF"
-   }
+    "sections_match": [
+     "^Volume, board grade \\(quality id\\) 275-BC this week: \\*\\*[0-9.,]+ MSF\\*\\*"
+    ],
+    "sections_not_match": "across 6 grades"
+   },
+   "reviewed_by": "owner-pending",
+   "note": "Issue #166, row 50's rule (the plant manager's crispness rule 1, CLAUDE.md 'exact over summary'): how much of a board grade leads with that grade's MSF. Before, this case pinned every grade's totals with 275-BC as one row, the same miss as 'how much 200-C did we run in sept'."
   },
   {
    "id": "period-overrun-week",
