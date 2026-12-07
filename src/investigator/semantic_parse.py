@@ -409,17 +409,19 @@ def _items(text, vocab):
             if span in UNITS and n > 1:
                 found = Item('unit', ' '.join(span), i, value=UNITS[span])
                 break
-            if span == ('runs',) and out and out[-1].kind == 'vocab' and any(e[0] in ('dimension', 'value') for e in out[-1].entries or []):
-                # "which crew runs fastest", "the grade that runs slowest": after a dimension or a value, "runs" is what it does, the verb,
-                # never the paper-run dimension (issue #166, row 107: crew and paper run were split together, led by one run's speed)
+            subject = out[-2] if len(out) > 1 and out[-1].words in ('that', 'which', 'who') else out[-1] if out else None
+            if span == ('runs',) and subject is not None and subject.kind == 'vocab' and any(e[0] == 'dimension' for e in subject.entries or []):
+                # "which crew runs fastest", "the grade that runs slowest": after a dimension, "runs" is what it does, the verb, never the
+                # paper-run dimension (issue #166, row 107: crew and paper run were split together, led by one run's speed); after a value
+                # it is the noun, the value's paper runs ("which 275-BC runs had the most stops", "Crew B runs")
                 found = Item('filler', 'runs', i)
                 break
             if span in vocab and 'and' in span[1:-1] and i + n < len(tokens) and tokens[i + n] in ('%', 'percent', 'pct') \
-                    and _joined_values(span, vocab):
+                    and _joined_values(span, vocab) and not set(tokens[i + n + 1:]) & {'by', 'per', 'each', 'across', 'split'}:
                 # "operator and maintenance downtime %": two values of one dimension joined in a measure's label, with the percent asked,
                 # are each kind's own % against its own band, never the combined measure (issue #166, row 18, batch 1 case 1, approved by
                 # the owner on 2026-11-14; comment 6886610714: a question that names a kind leads with that kind): read word by word, as
-                # "maintenance and operator downtime %" is
+                # "maintenance and operator downtime %" is; with a split asked ("... % by shift") the combined measure stands, split
                 continue
             if span in vocab:
                 found = Item('vocab', ' '.join(span), i, entries=list(vocab[span]))

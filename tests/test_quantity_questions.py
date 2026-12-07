@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from investigator import agent  # noqa: E402
+from investigator import agent, semantic  # noqa: E402
 from investigator.agent import (FUNCTION_WORDS, GRADE_QUANTITIES, LEFTOVER_FAMILIES, QUANTITY_HELP, QUANTITY_METRICS, RANKED_TEXT, SETUP_SPEED, WASTE_KEYS, Agent,
                                 Context, catch_all_guard, parse_request, question_scope, quantity_request, route, slug)
 from investigator.fixture import GRADES
@@ -741,10 +741,10 @@ def test_a_question_one_quantity_refused_is_read_by_the_semantic_model(question,
 # only by the code that applies it.
 FILTER_WORDS = '|'.join(pattern for pattern, _ in agent.PLACE_WORDS + agent.REASON_WORDS)
 # The phrases a route reads, a function word inside one included ("this week", "how many", "at the stacker", "the number of", "a day",
-# "how did shift 1 go", "make per day"): deleting a word of one changes the phrase, not a function word's meaning
+# "how did shift 1 go", "make per day", a window said short: "this mnth"): deleting a word of one changes the phrase, not a function word's meaning
 READ_PHRASES = (*agent.CONSUMED_ALWAYS, *(pattern for words in agent.METRIC_WORDS.values() for pattern in words), agent.COUNT_ASK,
                 agent.DURATION_ASK, agent.FEET_ASK, r"\bhow\s+(many|much)\b", r"\b(the\s+)?(number|count|total)\s+of\b", agent.HOW_DID_GO,
-                agent.PER_WORD, r"\ba\s+day\b", r"\b(make|made|produced?|run|ran)\b(?=.*\bper\b)",
+                agent.PER_WORD, r"\ba\s+day\b", rf"\b(this|last)\s+({'|'.join(map(re.escape, semantic.model().shorthand))})\b", r"\b(make|made|produced?|run|ran)\b(?=.*\bper\b)",
                 rf"\b((at|on|by|to|from|for|of|due\s+to|caused\s+by)\s+)?(the\s+)?({FILTER_WORDS})",
                 agent.FILTER_CONNECTOR.replace('zfilteredz', f'({FILTER_WORDS})'), r"\b(on|of|for)\s+\d{2,3}-?(c|bc|eb)\b",
                 agent.WINDOW_COMPARE, agent.COMPARED_TO_SAID, agent.PREVIOUS_WINDOW, agent.RISE_OF_MEASURE,

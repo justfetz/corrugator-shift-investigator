@@ -806,17 +806,22 @@ UNREAD_SHIFT = (r"\bshifts?\s+(one|two|three|[abc])\b|\b(last|previous|prior|nex
 SHIFT_TEXT = "'{words}' names a shift the router does not read: name it by its number ('{plain} on shift 1 this week') or set the shift control."
 # A shift named by its hours or its turn, on any route (issue #166, rows 5, 100 and 142: "speed to target last shift", "is night shift the
 # problem" answered shift 2, the selected one, without a word): the records number the shifts and name none of them so
-SHIFT_NAME = (r"\b(last|previous|prior|next|other|night|day|swing|graveyard|morning|afternoon|evening|late|early)\s+shifts?\b")
+SHIFT_NAME = (r"(?<!\bper\s)(?<!\bby\s)(?<!\beach\s)(?<!\bevery\s)(?<!\ba\s)\b(last|previous|prior|next|other|night|day|swing|graveyard|"
+              r"morning|afternoon|evening|late|early)\s+shifts?\b(?!\s*(?:[1-3]|one|two|three)\b)")   # "stops per day shift 2": a rate
 # A window from an event ("since the rebuild", "since we changed the knife"): the records date no event, so no answer reads it (issue #166,
 # row 131: "slitter scorer stops since the rebuild" answered the day's downtime review, the place and the window dropped). A date after
 # "since" is a window ("since June", "since last week", "since the 8th"), never an event
-SINCE_EVENT = (r"\bsince\s+(?:the|our|we|they|it)\s+(?!(?:start|beginning|end|first|last|previous|week|month|year|period|quarter|day|shift|"
-               r"\d)\b)[a-z][a-z/-]*(?:\s+(?!(?:on|in|at|for|this|last|by|and|or|to)\b)[a-z][a-z/-]*){0,4}")
+SINCE_EVENT = (r"\bsince\s+(?:the|our|we|they|it)\s+(?:(?:last|previous|latest|recent)\s+(?!(?:week|month|year|period|quarter|day|shift|"
+               r"night|weekend)s?\b))?(?!(?:start|beginning|end|first|last|previous|week|month|year|period|quarter|day|shift|\d)\b)[a-z][a-z/-]*"
+               r"(?:\s+(?!(?:on|at|for|this|last|by|and|or|to)\b|in\b\s+\w)[a-z][a-z/-]*){0,5}")
+# ... "since" said as "because" ("since the stacker is down so much, what ..."): a verb of state in its clause, never a window
+SINCE_BECAUSE = r"\b(?:is|are|was|were|has|have|had|keeps|kept|seems|seem|isn't|aren't|wasn't|can't|won't)\b"
 SINCE_EVENT_TEXT = "'{words}' starts a window at an event the records do not date: name the window ('{plain}') or set the day control."
 # Losses asked over the year to date (issue #166, row 114, batch 1 case 4: "top 5 losses ytd" was refused naming no measure): the money
 # levers are not priced over the year to date yet, so the losses are refused by name with questions that answer
-LOSSES_YTD_TEXT = ("Losses year to date are not priced yet: the money levers are priced over a shift, a week or a month, not the year to "
-                   "date. Ask 'whats downtime costing us this week' or 'what did missed splices cost us last week'.")
+LOSSES_YTD_TEXT = ("Losses year to date are not ranked yet: the money levers, the losses ranked against each other, are priced over a "
+                   "shift, a month or a 4-4-5 period, not the year to date, while one line's dollars are priced year to date. Ask "
+                   "'where is the money this period' or 'what did downtime cost us ytd'.")
 SHIFT_NAME_TEXT = ("'{words}' names a shift the router does not read: the records number the shifts 1, 2 and 3 and name none by its hours or "
                    "its turn. Name it by its number ('shift 3') or set the shift control.")
 
@@ -2434,13 +2439,17 @@ def parse_request(text, current, store=None):
         # (the coordinator's review of PR #186, round 2, item 3: the hand route and the parser both answered P2); a Standing refusal
         # raised first ("during the day in P9") keeps its reason
         request, refused = None, numbered
-    if isinstance(text, str) and re.search(r"\blosses\b", text.lower()) \
-            and re.search(semantic_parse.ytd_pattern(), read_shorthand(correct_typos(text.lower()))):
-        # the losses and the year to date both named: no route prices it, so it is refused naming both, never "names no measure" and
-        # never another window's money (issue #166)
-        raise ValueError(LOSSES_YTD_TEXT)
+    losses_ytd = isinstance(text, str) and re.search(r"\blosses\b", text.lower()) \
+        and re.search(semantic_parse.ytd_pattern(), read_shorthand(correct_typos(text.lower())))
     if isinstance(text, str) and text.strip() and len(text) <= 2000:
-        semantic_request = semantic_parse.route(text, current, store, request, refused)
+        try:
+            semantic_request = semantic_parse.route(text, current, store, request, refused)
+        except ValueError as exc:
+            if losses_ytd and str(exc).startswith('The question names no measure'):
+                # the losses ranked over the year to date, read as no measure: refused naming the losses and the window, with two questions
+                # that answer, never "names no measure" (issue #166, row 114); "downtime losses ytd" names its measure and keeps the reading's
+                raise ValueError(LOSSES_YTD_TEXT) from None
+            raise
         if semantic_request is not None:
             request, refused = semantic_request, None
     if refused is None and isinstance(text, str):
@@ -2448,6 +2457,8 @@ def parse_request(text, current, store=None):
         if said:   # answered as the selected shift otherwise: refused by name, never answered as another shift (issue #166)
             refused = ValueError(SHIFT_NAME_TEXT.format(words=said[0]))
         event = re.search(SINCE_EVENT, text.lower())
+        if event and re.search(SINCE_BECAUSE, event[0]):
+            event = None   # "since" as "because": no window
         if refused is None and event:   # answered over another window otherwise: refused by name (issue #166)
             plain = re.sub(r"\s+", ' ', text.lower().replace(event[0], 'this month')).strip(' ?.!')
             refused = ValueError(SINCE_EVENT_TEXT.format(words=event[0], plain=plain))

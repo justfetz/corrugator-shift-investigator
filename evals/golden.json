@@ -30000,6 +30000,51 @@
    "expect": {
     "raises": "Losses year to date are not priced yet"
    }
+  },
+  {
+   "id": "pm166-runs-after-a-value-is-the-noun",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "which 275-BC runs had the most stops",
+   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. 'runs' after a value is that value's paper runs, the noun; only after a dimension ('which crew runs fastest') is it the verb.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=stops&by=wet_end&rank=most&grade=275-BC",
+    "status": "complete",
+    "sections_match": [
+     "^WE20260914003 had the most stops, board grade \\(quality id\\) 275-BC: \\*\\*3 stops\\*\\*"
+    ]
+   }
+  },
+  {
+   "id": "pm166-per-day-shift-2-is-a-rate-and-a-shift",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "stops per day shift 2 this week",
+   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. 'per day shift 2' is a rate and the shift by its number, never 'day shift', a shift by its hours.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=stops&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*16 stops\\*\\* on 2026-09-15 \\(Tue\\), the most of 5 production days"
+    ]
+   }
+  },
+  {
+   "id": "pm166-operator-and-maintenance-pct-by-shift-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "operator and maintenance downtime % by shift this week",
+   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. with a split asked, the combined operator-and-maintenance % stands, split by shift; only the bare percent compares the two kinds.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=shift",
+    "status": "complete",
+    "sections_match": [
+     "^Downtime \\(operator and maintenance\\) this week: \\*\\*2\\.90%\\*\\* of scheduled minutes"
+    ]
+   }
   }
  ]
 }

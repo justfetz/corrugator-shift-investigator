@@ -501,7 +501,7 @@ ROUTES = [
     ("volume by grade this fiscal period", "get_grade_totals", {"window": {"period": "fiscal", "anchor": DAY}}),
     ("where is the speed opportunity this month", "get_speed_opportunity", {"window": {"period": "month", "anchor": DAY}, "slice_by": "width"}),
     ("which crews run faster on 275-BC this week", "get_speed_opportunity", {"window": {"period": "week", "anchor": DAY}, "slice_by": "crew"}),
-    ("how much 275-BC did we run this week", "get_grade_totals", {"window": {"period": "week", "anchor": DAY}}),
+    ("how much did we run this week", "get_grade_totals", {"window": {"period": "week", "anchor": DAY}}),   # no grade named: every grade's
     ("over/under-run by knife this week", "get_overrun", {"window": {"period": "week", "anchor": DAY}}),
     ("how much paper did we consume this month", "get_rollstock", {"window": {"period": "month", "anchor": DAY}}),
     ("rollstock consumed this week", "get_rollstock", {"window": {"period": "week", "anchor": DAY}}),
@@ -518,6 +518,14 @@ def test_period_phrasing_routes_to_the_store_tools(text, tool, arguments):
     for key, value in arguments.items():
         assert step["arguments"][key] == value, key
     assert step["arguments"]["shift"] is None   # day scope, no shift named: all three shifts
+
+
+def test_how_much_of_a_grade_is_that_grades_msf_never_every_grades():
+    """Issue #166, row 50: "how much 275-BC did we run this week" was every grade's totals with 275-BC as one row; the grade named is a filter."""
+    request = parse_request("how much 275-BC did we run this week", Context(DAY, 2, scope="day"))
+    [step] = [s for s in request["plan"] if s["tool"] != "render_chart"]
+    assert step["tool"] == "semantic_query" and step["arguments"]["measure"] == "msf" and step["arguments"]["filters"] == {"grade": "275-BC"}
+    assert step["arguments"]["window"] == {"period": "week", "anchor": DAY}
 
 
 def test_shift_named_or_selected_scope_filters_the_period_tools():
