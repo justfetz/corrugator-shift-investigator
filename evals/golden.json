@@ -30002,21 +30002,6 @@
    }
   },
   {
-   "id": "pm166-runs-after-a-value-is-the-noun",
-   "type": "routing",
-   "mode": "offline",
-   "reviewed_by": "owner-pending",
-   "question": "which C flute runs were slowest this week",
-   "note": "Issue #166, the reviewer subagent's check of 447adf6: a guard, which passes on main (fd3942a) and failed at 447adf6. 'runs' after a value is that value's paper runs, the noun; only after a dimension ('which crew runs fastest') is it the verb. (A value with no digit in it: a grade's own digits trip the faithfulness check's reading of the headline, as on main.)",
-   "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=semantic&m=speed_run_fpm&window=week&by=wet_end&rank=least&flute=C",
-    "status": "complete",
-    "sections_match": [
-     "^WE20260918024 had the lowest speed without stops, flute C this week: \\*\\*[0-9.,]+ ft/min\\*\\*"
-    ]
-   }
-  },
-  {
    "id": "pm166-per-day-shift-2-is-a-rate-and-a-shift",
    "type": "routing",
    "mode": "offline",

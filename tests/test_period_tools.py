@@ -528,6 +528,18 @@ def test_how_much_of_a_grade_is_that_grades_msf_never_every_grades():
     assert step["arguments"]["window"] == {"period": "week", "anchor": DAY}
 
 
+def test_runs_after_a_value_is_that_values_paper_runs_and_after_a_dimension_the_verb():
+    """Issue #166, the reviewer's check of 447adf6: "which crew runs fastest" ranks the crews (the verb), while "runs" after a value is that
+    value's paper runs, the noun, as on main. A unit test, not a golden case: a split by paper run carries no receipts yet (datapages)."""
+    for text, group_by, filters in (("which crew runs fastest", ["crew"], {}),
+                                    ("which 275-BC runs had the most stops", ["wet_end"], {"grade": "275-BC"}),
+                                    ("which C flute runs were slowest this week", ["wet_end"], {"flute": "C"}),
+                                    ("which Crew B runs had the most stops this week", ["wet_end"], {"crew": "Crew B"})):
+        request = parse_request(text, Context(DAY, 2, scope="day"))
+        [step] = [s for s in request["plan"] if s["tool"] != "render_chart"]
+        assert step["tool"] == "semantic_query" and step["arguments"]["group_by"] == group_by and step["arguments"]["filters"] == filters, text
+
+
 def test_shift_named_or_selected_scope_filters_the_period_tools():
     request = parse_request("how did shift 2 go compared with last week", Context(DAY, 1, scope="day"))
     [step] = request["plan"]
