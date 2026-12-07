@@ -937,16 +937,48 @@ def validate(query, store=None, mdl=None):
         raise SemanticError('each_shift puts each shift beside the total of all shifts: it is asked with no shift named and no split by shift')
     if each_shift and compare is not None:
         raise SemanticError('each_shift and compare=prev are asked one at a time')
-    if each_shift and mdl.measures[measure]['agg'] == 'priced':
+    no_breakout = shift_breakout(measure, mdl) if each_shift else None
+    if no_breakout == 'priced':
         # a priced measure's shifts must add to its total in whole dollars, as the money ledger splits them (#164): not yet here
         raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a priced measure\'s shifts are on its money card')
-    if each_shift and mdl.measures[measure]['agg'] == 'count_distinct':
+    if no_breakout == 'count_distinct':
         # a paper change or a production day can fall in two shifts, so the shifts' counts do not add up to the total (#164's rule; the
         # coordinator's round 1 on PR #192, item 4)
         raise SemanticError('each_shift puts each shift beside a count, a sum or a ratio; a distinct count\'s shifts can share a record, '
                             'so they do not add up to its total')
+    if no_breakout == 'unshifted':
+        # a roll carries its paper run's day and no shift (issue #187): its shifts cannot be read at all (the coordinator's round 2 on
+        # PR #192, item 2: the address of a roll measure with each=shift answered "cannot be split by it")
+        entity = unshifted_entity(measure, mdl)
+        raise SemanticError('each_shift puts each shift beside the total; ' + (
+            f'{mdl.measures[measure]["label"]} ({measure}) is recorded per {entity["label"].lower()}, which carries no shift: ask it over '
+            'all shifts' if entity else _usable(mdl, measure, 'shift', as_filter=False)[0]))
     return SemanticQuery(measure=measure, group_by=by, filters=filters, window={'period': query.window['period'], 'anchor': query.window['anchor']},
                          compare=compare, order=order, limit=limit, shift=shift, share=share, each_shift=each_shift)
+
+
+def unshifted_entity(measure, mdl=None):
+    """The entity a measure reads that carries no shift (a roll, issue #187), or None. A ratio over a total of the window
+    (`denominator_total`) reads its shift from its numerator, so it has none."""
+    mdl = mdl or model()
+    if mdl.measures[measure].get('denominator_total'):
+        return None
+    found = [e for e in dict.fromkeys(mdl.measure_entities(measure)) if e and mdl.entities[e]['columns'].get('shift') is None]
+    return mdl.entities[found[0]] if found else None
+
+
+def shift_breakout(measure, mdl=None):
+    """None when each shift of a measure can stand beside its total and the shifts add up to it (#164's rule), else why not: 'priced'
+    (dollars: a priced measure's shifts are on its money card), 'count_distinct' (its shifts can share a record) or 'unshifted' (it is
+    recorded on a table that carries no shift: a roll's peel, core and paper consumed). The one rule `validate` refuses `each_shift`
+    by, the read-back planner asks the breakout by, and the card's Read as line says (the coordinator's round 2 on PR #192, item 2)."""
+    mdl = mdl or model()
+    agg = mdl.measures[measure]['agg']
+    if agg in ('priced', 'count_distinct'):
+        return agg
+    if unshifted_entity(measure, mdl) is not None or _usable(mdl, measure, 'shift', as_filter=False):
+        return 'unshifted'
+    return None
 
 
 WORDS = {1: 'one', 2: 'two', 3: 'three'}

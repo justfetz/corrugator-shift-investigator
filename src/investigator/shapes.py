@@ -2008,9 +2008,11 @@ class SemanticAnswer:
     window, then one finding per row of the group-by in the result's order, each citing its row; the window, the
     measure's definition and, for a priced measure, how a dollar is priced; where to look in the flagship answers."""
     # the Read as words when the owner's no-window default would put each shift beside the total but the measure's shifts would not add
-    # up to it (round 1, item 4): dollars add up only as the money ledger splits them, and a distinct count's shifts can share a record
+    # up to it (round 1, item 4): dollars add up only as the money ledger splits them, and a distinct count's shifts can share a record;
+    # or cannot be read at all, a measure recorded per roll, which carries no shift (round 2, item 2). Keyed by semantic.shift_breakout.
     NO_SHIFTS = {'priced': "no each-shift breakdown for dollars: a priced measure's shifts are on its money card",
-                 'count_distinct': "no each-shift breakdown: a distinct count's shifts can share a record, so they do not add up to its total"}
+                 'count_distinct': "no each-shift breakdown: a distinct count's shifts can share a record, so they do not add up to its total",
+                 'unshifted': "no each-shift breakdown: {measure} is recorded per {entity}, which carries no shift"}
 
     def __init__(self, evidence, context, lead=None):
         self.evidence, self.context, self.lead = evidence, context, lead or {}
@@ -2269,13 +2271,19 @@ class SemanticAnswer:
     def no_shift_breakout(cls, data):
         """The Read as words when the owner's no-window default would put each shift beside the total (all shifts, no split or filter
         by shift, no comparison, as the planner applies the breakout) but the measure's shifts would not add up to it: a priced
-        measure or a distinct count (round 1, item 4); else None."""
-        from .semantic import model
+        measure or a distinct count (round 1, item 4), or a measure recorded per roll, which carries no shift (round 2, item 2); else
+        None. The reasons are semantic.shift_breakout's, the rule validate refuses each_shift by."""
+        from .semantic import model, shift_breakout, unshifted_entity
         query = data.get('query') or {}
         if data.get('shift') is not None or 'shift' in (data.get('group_by') or []) or 'shift' in (query.get('filters') or {}) \
                 or query.get('compare') is not None:
             return None
-        return cls.NO_SHIFTS.get(model().measures[data['measure']]['agg'])
+        why = shift_breakout(data['measure'])
+        if why != 'unshifted':
+            return cls.NO_SHIFTS.get(why)
+        entity = unshifted_entity(data['measure'])
+        return cls.NO_SHIFTS['unshifted'].format(measure=re.sub(r"\s*\(.*\)$", '', model().measures[data['measure']]['label']).lower(),
+                                                 entity=(entity or {'label': 'record'})['label'].lower())
 
     @staticmethod
     def ranked_by_default(data):

@@ -105,7 +105,7 @@ Modifiers, each refused when it does not apply to the measure:
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `window=` | `week`, `month`, `period` (that window containing the day), a month as `YYYY-MM` (anchored on its first day, inside the dataset or not: a month outside the data's window answers "unavailable" with the tool's reason, never zero), or `ytd`, the year to date: 1 January of the day's year through the day (issue #185), with `measure=semantic` only (the reports and the period tools read no year to date; their year period is issue #106), and never with `compare=prev` | the Period control's window on the day |
+| `window=` | `week`, `month`, `period` (that window containing the day), a month as `YYYY-MM` (anchored on its first day, inside the dataset or not: a month outside the data's window answers "unavailable" with the tool's reason, never zero), `ytd`, the year to date: 1 January of the day's year through the day (issue #185), or `ptd`, the 4-4-5 period to date: the first day of the day's 4-4-5 period through the day (issue #172); each with `measure=semantic` only (the reports and the period tools read no year or period to date; their year period is issue #106), and never with `compare=prev` | the Period control's window on the day |
 | `by=` | `reason`, `place`, `kind` for downtime and the Pareto; `width`, `crew` for the opportunity; `grade` for `fpm` | `reason`; `width`; none |
 | `kind=` | `maintenance`, `operator`, `scheduled` (`pm`, v1's code, is an alias) (day `overview`, `downtime`, `compare`; refused on the period form, which groups the Pareto with `by=kind`) | both |
 | `unit=` | `minutes`, `count` (Pareto) | `minutes` |

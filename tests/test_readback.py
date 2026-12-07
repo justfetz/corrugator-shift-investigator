@@ -121,7 +121,10 @@ def test_two_replies_the_code_refuses_are_the_visitors_refusal_with_the_reason(s
     double = ScriptedTestDouble(query(measure='downtime_hours'), query(measure='downtime_hours'))
     reading = readback.ReadBack(store, client=double).read(REFUSED, PAGE)
     assert reading['kind'] == 'refused' and reading['calls'] == 2 == readback.MAX_CALLS and double.replies == []
-    assert reading['reason'].startswith('The planner could not read the question into the semantic model: ') and 'downtime_hours' in reading['reason']
+    # the reason names the field and the model's choices; the reply's own word goes back to the model only (round 2, item 3)
+    assert reading['reason'].startswith('The planner could not read the question into the semantic model: its measure is not a measure')
+    assert 'downtime_minutes' in reading['reason'] and 'downtime_hours' not in reading['reason']
+    assert 'downtime_hours' in double.prompts[1][1]['your_previous_reply_was_refused_because']
 
 
 @pytest.mark.parametrize('reply, reason', [
@@ -758,3 +761,221 @@ def test_fix_6_the_server_counts_a_question_once_and_holds_a_live_slot_for_each_
     assert target.startswith('/corr/1/day/2026-09-14?measure=semantic') and seen['planner'] == {'kind': 'query', 'calls': 2, 'cached': False}
     assert rounds == [1], 'one question, one round against the day\'s cap'
     assert held == [free - 1, free - 1] and app.live_slots._value == free, 'a slot for each call, free after'
+
+
+# ---- The coordinator's round 2 on PR #192 (comment 7427522239): each test fails at cc09ed0
+
+PTD = 'what were my top stacker reasons period to date?'
+PEEL = 'how many pounds of peel and core did we lose'
+ROLL_MEASURES = ('paper_consumed_lb', 'peel_lb', 'core_lb', 'peel_core_lb', 'peel_pct', 'core_pct', 'peel_core_pct')
+
+
+def test_round2_fix_1_a_period_to_date_reading_answers_from_its_own_address(store):
+    """"ptd" was offered with no address: KeyError 'ptd' escaped the planner and /q showed its text. The period to date now has an
+    address, window=ptd, as the year to date has window=ytd, and it replays the same rows with no model."""
+    refused_offline(store, PTD)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(stacker(window='ptd'))).read(PTD, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1, reading.get('reason')
+    assert reading['url'] == '/corr/1/day/2026-09-14?measure=semantic&window=ptd&by=reason&rank=most&top=5&place=Stacker', reading['url']
+    data = answer(store, reading['url'])['trace'][0]['data']
+    assert (data['window']['start'], data['window']['end']) == ('2026-08-31', '2026-09-14')
+    want = semantic.run({**stacker()['query'], 'window': {'period': 'ptd', 'anchor': '2026-09-14'}}, store)
+    assert [(r['label'], r['value']) for r in data['rows']] == [(r['label'], r['value']) for r in want['rows']]
+    from investigator.urls import resolve_url as resolve
+    with pytest.raises(ValueError, match='semantic model only'):
+        resolve('/corr/1/day/2026-09-14?measure=downtime&window=ptd', store)   # the reports read no period to date
+
+
+def test_round2_fix_1_every_window_the_planner_offers_has_an_address_that_replays_it(store):
+    """The rule, not the case: the prompt offers only the relative windows an address carries, and every one of them, read as a
+    query, has an address that resolves back to the same query."""
+    mdl = semantic.model()
+    offered = [w['name'] for w in readback.model_brief(mdl, store)['relative_windows']]
+    assert offered == [w['name'] for w in readback.offered_windows(mdl)] and 'ptd' in offered and 'ytd' in offered
+    planner = readback.ReadBack(store)
+    for name in offered:
+        read = planner.query_of(stacker(window=name)['query'], STACKER, PAGE, confirmed=True)
+        back = resolve_url(read['url'], store)
+        assert back['request']['plan'][0]['arguments'] == read['request']['plan'][0]['arguments'], name
+
+
+@pytest.mark.parametrize('error', [KeyError('the reply said 421.10'), ValueError('the reply said 421.10'), TypeError('the reply said 421.10')])
+def test_round2_fix_1_any_failure_of_the_address_is_the_parsers_refusal_with_its_type_logged(store, monkeypatch, caplog, error):
+    import logging
+    from investigator import urls
+    offline = refused_offline(store, REFUSED)
+
+    def broken(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(urls, 'canonical_url', broken)
+    planner = readback.ReadBack(store, client=ScriptedTestDouble(query(), query()))
+    with caplog.at_level(logging.WARNING, logger='investigator.readback'):
+        reading = planner.read(REFUSED, PAGE)
+    assert reading['kind'] == 'refused' and reading['reason'] == offline and reading['calls'] == 1, reading
+    assert type(error).__name__ in caplog.text and '421.10' not in caplog.text and '421.10' not in reading['reason']
+    monkeypatch.undo()
+    again = planner.read(REFUSED, PAGE)
+    assert again['kind'] == 'query' and again['calls'] == 1 and not again['cached'], 'a failure is never cached'
+
+
+@pytest.mark.parametrize('measure', ROLL_MEASURES)
+def test_round2_fix_2_a_roll_measure_gets_no_each_shift_breakout_and_its_address_answers(store, measure):
+    """A roll carries its paper run's day and no shift: the default's each-shift breakout is left out, the Read as line says why,
+    the address answers (never "cannot be split by it"), and validate refuses each_shift for the measure."""
+    refused_offline(store, PEEL)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble({'query': {'measure': measure, 'window': None}})).read(PEEL, PAGE)
+    said = 'no each-shift breakdown: '
+    assert reading['kind'] == 'query' and 'each=shift' not in reading['url'] and reading['defaults'] == ['window'], reading
+    assert said in reading['read_as'] and 'recorded per roll, which carries no shift' in reading['read_as'], reading['read_as']
+    result = answer(store, reading['url'])
+    assert said in result['sections'][0] and 'recorded per roll' in result['sections'][0]
+    assert '**' in result['sections'][1] and not any('Investigation stopped' in s or 'cannot be split' in s for s in result['sections'])
+    with pytest.raises(semantic.SemanticError, match='carries no shift'):
+        semantic.validate({'measure': measure, 'window': {'period': 'week', 'anchor': '2026-09-07'}, 'each_shift': True}, store)
+    assert semantic.shift_breakout(measure) == 'unshifted'
+
+
+def test_round2_fix_2_the_breakout_rule_is_one_rule_for_every_measure(store):
+    """semantic.shift_breakout is the one rule: for every measure of the model, the planner asks the breakout exactly when it says
+    none is missing, validate takes each_shift exactly then, and the card says why otherwise."""
+    from investigator.shapes import SemanticAnswer
+    mdl = semantic.model()
+    week = {'period': 'week', 'anchor': '2026-09-07'}
+    for measure in mdl.measures:
+        why = semantic.shift_breakout(measure, mdl)
+        try:
+            semantic.validate({'measure': measure, 'window': week, 'each_shift': True}, store, mdl)
+            took = True
+        except semantic.SemanticError:
+            took = False
+        assert took == (why is None), measure
+        words = SemanticAnswer.no_shift_breakout({'measure': measure, 'shift': None, 'group_by': [], 'query': {}})
+        assert (words is None) == (why is None), measure
+
+
+@pytest.mark.parametrize('field, reply', [
+    ('measure', {'query': {'measure': 'stacker lost 421.10 minutes', 'window': None}}),
+    ('filter on place', stacker(filters={'place': 'Stacker, 87 stops'})),
+    ('filters', stacker(filters={'stacker with 87 stops': 'Stacker'})),
+    ('group_by', stacker(group_by=['421.10 minutes'])),
+    ('share', stacker(share='Stacker, 87 stops')),
+    ('window', stacker(window='the 421.10 minute window')),
+])
+def test_round2_fix_3_the_visitors_refusal_names_the_field_and_never_the_replys_words(store, field, reply):
+    """A figure the model wrote reached the visitor through the validator's words. The visitor's refusal names the field and the
+    model's own choices; the reply's words go back to the model only, on the retry."""
+    question = STACKER if field != 'window' else 'what were my top stacker reasons last week?'
+    double = ScriptedTestDouble(reply, reply)
+    reading = readback.ReadBack(store, client=double).read(question, PAGE)
+    assert reading['kind'] == 'refused' and reading['calls'] == 2, reading
+    reason = reading['reason']
+    assert reason.startswith('The planner could not read the question into the semantic model: its ' + field), reason
+    assert '421' not in reason and '87' not in reason, reason
+    written = [v for v in json.dumps(reply).split('"') if any(c.isdigit() for c in v)]
+    assert written and not any(w in reason for w in written), reason
+    assert any(w in double.prompts[1][1]['your_previous_reply_was_refused_because'] for w in written), 'the model reads its own words back'
+
+
+def test_round2_fix_3_a_shift_written_as_a_filter_is_sent_back_never_past_the_shift_check(store):
+    """A shift in the filters passed the question's shift check (validate moves it into the shift); it is sent back to the shift field."""
+    double = ScriptedTestDouble(stacker(filters={'place': 'Stacker', 'shift': 3}), stacker())
+    reading = readback.ReadBack(store, client=double).read(STACKER, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 2 and '/shift/' not in reading['url'], reading
+    assert 'shift field' in double.prompts[1][1]['your_previous_reply_was_refused_because']
+
+
+def test_round2_fix_4_a_placement_holds_only_when_it_holds_every_date_word(store):
+    """"the day before yesterday" is not yesterday: the model's Thu 10 Sep stands in one call."""
+    question = 'what were my top stacker reasons the day before yesterday?'
+    refused_offline(store, question)
+    thursday = stacker(window={'period': 'day', 'anchor': '2026-09-10'})
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(thursday, thursday)).read(question, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1 and reading['defaults'] == [], reading.get('reason')
+    data = answer(store, reading['url'])['trace'][0]['data']
+    assert (data['window']['start'], data['window']['end']) == ('2026-09-10', '2026-09-10')
+
+
+@pytest.mark.parametrize('words, window', [
+    ('on the 8th', {'period': 'day', 'anchor': '2026-09-08'}),
+    ('on 9-8', {'period': 'day', 'anchor': '2026-09-08'}),
+    ('last weekend', {'period': 'week', 'anchor': '2026-09-07'}),
+    ('over the weekend', {'period': 'week', 'anchor': '2026-09-07'}),
+    ('in the past fortnight', {'period': 'week', 'anchor': '2026-09-07'}),
+    ('in the past month', {'period': 'month', 'anchor': '2026-08-01'}),
+])
+def test_round2_fix_4_date_words_never_read_as_no_window(store, words, window):
+    """Each names a window the check does not place: the model's window stands in one call, a null one is sent back, and the Read
+    as line never says "the question names no window"."""
+    question = f'what were my top stacker reasons {words}?'
+    refused_offline(store, question)
+    reading = readback.ReadBack(store, client=ScriptedTestDouble(stacker(window=window), stacker(window=window))).read(question, PAGE)
+    assert reading['kind'] == 'query' and reading['calls'] == 1 and reading['defaults'] == [], reading.get('reason')
+    assert 'names no window' not in reading['read_as'] and 'default=window' not in reading['url']
+    nulled = stacker(window=None)
+    sent = readback.ReadBack(store, client=ScriptedTestDouble(nulled, nulled)).read(question, PAGE)
+    assert sent['kind'] == 'refused' and 'names no window' not in sent['reason'], sent
+
+
+@pytest.mark.parametrize('question', ['which stacker reasons make up a quarter of the stops', 'what were my top stacker reasons since the knife change'])
+def test_round2_fix_4_a_share_or_an_event_is_no_window(store, question):
+    """"a quarter of the stops" is a share and "since the knife change" an event: the question names no window, so a null window
+    gets the default and May is sent back."""
+    assert readback.window_words(question, semantic.model()) is None
+    planner = readback.ReadBack(store)
+    assert planner.query_of(stacker(window=None)['query'], question, PAGE)['defaults'] == ['window']
+    with pytest.raises(readback.Unread, match='the question names no window'):
+        planner.query_of(stacker(window={'period': 'month', 'anchor': '2026-05-01'})['query'], question, PAGE)
+
+
+# The rule behind item 4, over phrasings no test lists: word classes, combined
+DETERMINERS = ('this', 'that', 'last', 'past', 'previous', 'prior', 'next', 'the', 'the last', 'the past', 'over the', 'in the last two',
+               'the past three', 'several', 'the first', 'the whole')
+UNITS = ('day', 'days', 'night', 'morning', 'weekend', 'week', 'weeks', 'fortnight', 'month', 'months', 'quarter', 'year', 'period')
+DATE_WORDS = ('monday', 'on tues', 'friday', 'yesterday', 'today', 'tonight', 'three weeks ago', '2 months back', 'q3', 'p9', 'ytd', 'mtd',
+              'week to date', 'week 37', 'wk 37', 'in 2025', 'on 2026-09-08', 'on 9/8', 'on 9-8', 'on the 8th', 'on the eighth',
+              'the 3rd of may', 'in june', 'august', 'sept 8', '8 sep', 'mid september', 'the end of august', 'in may', 'for march',
+              'the last 24 hours', 'last shift')
+NOT_DATES = ('by day', 'per week', 'by month', 'each day', 'which day', 'what week', 'how many production days', 'on the day shift',
+             'the night shift', 'a quarter of the stops', 'three quarters of the minutes', 'one quarter of the downtime', 'since the knife change',
+             'until the splice', 'top 5', 'the top 10', 'the 2nd shift', 'may the 3rd shift', '5 stops', '2/3 of the minutes', 'the hours lost',
+             'which reasons may matter', 'march through the list', 'fix first', 'the first reason')
+
+
+@pytest.mark.parametrize('words', [f'{d} {u}' for d in DETERMINERS for u in UNITS] + list(DATE_WORDS))
+def test_round2_fix_4_a_unit_of_time_after_a_determiner_a_calendar_name_or_a_date_shape_is_a_window_said(words):
+    mdl = semantic.model()
+    question = f'top stacker downtime reasons {words}'
+    assert readback.window_words(question, mdl), question
+    assert readback.date_spans(agent.read_shorthand(question.lower())), question
+
+
+@pytest.mark.parametrize('words', NOT_DATES)
+def test_round2_fix_4_a_split_a_count_a_share_an_event_or_an_order_is_no_window(words):
+    question = f'top stacker downtime reasons {words}'
+    assert readback.window_words(question, semantic.model()) is None, question
+
+
+PLACED = (('last week', ('2026-09-07', '2026-09-11')), ('yesterday', ('2026-09-11', '2026-09-11')), ('this week', ('2026-09-14', '2026-09-18')),
+          ('in may', ('2026-05-01', '2026-05-31')), ('year to date', ('2026-01-01', '2026-09-14')))
+
+
+@pytest.mark.parametrize('placed, dates', PLACED)
+def test_round2_fix_4_a_window_is_placed_only_when_no_other_date_word_or_word_of_extent_stands_beside_it(placed, dates):
+    """Placed alone, each is its dates; beside any other date-like word (before or after it), or after a word of extent, it is not
+    placed, and the model's window stands."""
+    from datetime import date
+    mdl, day = semantic.model(), PAGE.production_day
+    assert readback.window_named(f'top stacker reasons {placed}', day, mdl) == tuple(date.fromisoformat(d) for d in dates)
+    others = [w for w in DATE_WORDS if w not in (placed, 'ytd', 'in may', 'yesterday')] + ['the day before', 'monday of', 'last year']
+    for other in others:
+        for question in (f'top stacker reasons {placed} {other}', f'top stacker reasons {other} {placed}'):
+            assert readback.window_named(question, day, mdl) is None, question
+    # "through the year to date" is the year to date (the model's own words read a preposition before it with it): not an extent there
+    for extent in ('since', 'until', 'before', 'after', 'from', *(('through',) if placed != 'year to date' else ())):
+        assert readback.window_named(f'top stacker reasons {extent} {placed}', day, mdl) is None, extent
+
+
+def test_round2_fix_5_asking_says_the_read_as_line_leads_the_card():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / 'docs' / 'ASKING.md').read_text(encoding='utf-8')
+    assert 'line under its findings' not in text and 'Every semantic card leads with a **Read as** line, before any figure' in text

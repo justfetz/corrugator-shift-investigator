@@ -14,7 +14,9 @@ semantic parser stay the fast path, and their answers never change. Then, in ord
 3. With no model (no server key, the switch off, or the provider down) the offline refusal stands, with the parser's reason.
 4. Otherwise the model gets the semantic model (measures, dimensions, synonyms, the values the records hold, and the defaults
    block with each rule's ruling), the nearest verified examples and the page, and replies with one JSON object. A reply the
-   code refuses gets one retry carrying the reason; a second refusal is the visitor's refusal, with that reason.
+   code refuses gets one retry carrying the reason; a second refusal is the visitor's refusal, naming the field the reply got
+   wrong and the model's choices for it, never the reply's own words (`Unread.public`). A reading the code itself cannot check
+   or give an address is the offline refusal, as a client error is.
 
 Bounds: one question is one round with one budget. At most `MAX_CALLS` model calls per question, `MAX_REPLY_BYTES` per reply
 and `MAX_PROMPT_BYTES` per prompt; every call of a question goes through one round of the provider adapter (`AdapterRound`: one
@@ -74,16 +76,70 @@ MONTH_SAID = (rf"\b(?:in|for|during|over|across|through|throughout|from|until|ti
 # A part of a month ("mid September", "late August", "the end of August", "the first half of September"): a window said, left unplaced
 PART_OF_MONTH = (rf"\b(?:end|start|beginning|middle|mid|early|late|(?:first|second)\s+half)(?:\s+of)?[\s-]+(?:the\s+month\s+of\s+)?"
                  rf"{agent.MONTH_WORDS}\b")
-# Date words that name a window `window_named` does not place: the question names a window (never the default), and the code checks
-# no dates for it ("two weeks ago", "the week before last", "since June", "the week of 7 September", a quarter, a year, a date; and,
-# item 1 of round 1, a weekday, "last year", an m/d date (never a fraction, "2/3 of the minutes"), "week N", a day with its month and
-# a part of a month)
-UNPLACED_DATE = (r"\bago\b|\bbefore\s+last\b|\bsince\b|\bweek\s+of\b|\bquarters?\b|\bq[1-4]\b|\b(?:19|20)\d\d\b|\b\d{4}-\d{2}-\d{2}\b"
-                 r"|\b(?:past|last)\s+(?:\d+|two|three|four|five|six|several|few)\s+(?:days|weeks|months)\b"
-                 r"|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:mon|tues?|wed|thu|thur|thurs|fri)\b"
-                 r"|\b(?:last|previous|prior)\s+year\b"
-                 r"|\b(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/(?:\d{4}|\d{2}))?\b(?!\s*(?:of\b|%|ths?\b|rds?\b|nds?\b))"
-                 r"|\b(?:week|wk)\s*#?\s*\d{1,2}\b|" + MONTH_DAY + '|' + PART_OF_MONTH)
+# ---- Date-like words (the coordinator's round 2 on PR #192, item 4). Lists of phrasings kept leaking, so the check reads word
+# classes, not phrasings: a phrase that names a window in English is built from a unit of time after a determiner ("the past
+# fortnight", "last weekend", "over the weekend", "the day before yesterday"), a calendar name (a weekday, a month), a date anchor
+# ("yesterday", "today", "ago", "year to date", "Q3") or a number in a date's shape ("9/8", "on 9-8", "on the 8th", "2026", "week 37").
+# Any one of them is a window said: the question names a window, so a null window goes back, and "the question names no window" is
+# never said. Words with a second sense count only in their date sense: a unit of time after "by", "per", "each", "which" or "how
+# many" is a split or a count, never a window ("downtime by day", "how many production days"), and before "shift" a shift ("the day
+# shift"); "quarter" before "of" is a share ("a quarter of the stops"); "since" and "until" are no date by themselves ("since the
+# knife change"), only the date after them is; a bare number is a count ("top 5", "5 stops"); an ordinal before a noun is an order
+# ("the 2nd shift"). `window_named` then places a window only when every date-like word of the question lies inside the words it
+# placed, and no word of extent ("since", "until", "before") stands before them: "the day before yesterday" is not yesterday,
+# "since June" is not June, "mid September" is not September; each is left to the model.
+CALENDAR_UNITS = r"(?:days?|nights?|mornings?|afternoons?|evenings?|weekends?|weeks?|fortnights?|months?|years?|yrs?|periods?)"
+QUARTER = r"(?:quarters?|qtrs?)"   # a unit of time, or a share before "of" ("a quarter of the stops", but "the first quarter of 2026")
+CLOCK_UNITS = r"(?:hours?|hrs?)"   # "hours" is also a measure's unit ("the hours lost"): a window only after last, past, previous or next
+DETERMINER = r"(?:this|that|these|those|last|past|previous|prior|next|coming|current|recent|same|the|few|several|couple\s+of)"
+NUMBER_WORD = r"(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|few|several)"
+UNIT_MODIFIER = rf"(?:{NUMBER_WORD}|production|calendar|working|work|business|accounting|fiscal|4-4-5|full|whole|entire|first|second|third|fourth|final|other)"
+ORDINAL_WORDS = (r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|"
+                 r"sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty[\s-]+(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|"
+                 r"thirtieth|thirty[\s-]+first)")
+DAY_ORDINAL = rf"(?:(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)|{ORDINAL_WORDS})"
+WEEKDAYS = r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b(?:mon|tues?|wed|thu|thur|thurs|fri|sat|sun)\b"
+# each pattern's group `w` is the date-like word a placement must hold; the whole match is the words a send-back quotes
+DATE_LIKE = (
+    # a unit of time after a determiner, never in a split, a count, a share or a shift's name
+    rf"(?<!\bby\s)(?<!\bper\s)\b{DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{CALENDAR_UNITS})\b(?!\s+shifts?\b)",
+    rf"(?<!\bby\s)(?<!\bper\s)\b{DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{QUARTER})\b(?!\s+of\b(?!\s+(?:the\s+)?(?:year|(?:19|20)\d\d)\b))(?!\s+shifts?\b)",
+    rf"\b(?:last|past|previous|prior|next)\s+(?:{NUMBER_WORD}\s+)?(?P<w>{CLOCK_UNITS})\b",
+    rf"\b{NUMBER_WORD}\s+(?:{CALENDAR_UNITS}|{CLOCK_UNITS})\s+(?P<w>ago|back|earlier)\b",
+    r"\b(?P<w>yesterday|today|tonight|tomorrow|overnight|ago|recently|lately)\b",
+    r"\b(?P<w>(?:week|month|period|quarter|year)\s+to\s+date|[wmpqy]td)\b",
+    r"\b(?P<w>q[1-4]|p(?:1[0-3]|[1-9])|(?:week|wk|period|month|quarter|qtr)\s*#?\s*\d{1,2})\b",
+    r"\b(?:last|previous|prior|yesterday['’]?s?)\s+(?P<w>shift)\b",   # the shift before the page's: another day's, perhaps
+    rf"(?P<w>{WEEKDAYS})",
+    rf"(?P<w>{PART_OF_MONTH})",
+    rf"(?P<w>{MONTH_DAY})",
+    MONTH_SAID,   # a month's name in a date context: the name itself (its first group that matched) is the word, below
+    r"\b(?P<w>(?:19|20)\d\d|\d{4}-\d{2}-\d{2})\b",
+    r"\b(?P<w>(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/(?:\d{4}|\d{2}))?)\b(?!\s*(?:of\b|%|ths?\b|rds?\b|nds?\b))",
+    r"(?:\b(?:on|since|from|until|till|before|after|through|thru|for|of)\s+)(?P<w>(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])(?:-(?:\d{4}|\d{2}))?)\b",
+    # an ordinal day: "the 8th", "the eighth", never an ordinal before a noun ("the 2nd shift", "the first reason"): only the end, a
+    # stop, a function word or another date word may follow it
+    rf"\bthe\s+(?P<w>{DAY_ORDINAL})(?=\s*(?:$|[?.!,;])|\s+(?:of|and|or|to|through|thru|until|till|at|in|on|for|from|last|this|next|"
+    rf"previous|prior|past|week|month|year|yesterday|today|tonight|ago|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    rf"{agent.MONTH_WORDS[1:-1]})\b)",
+)
+# a word of extent before a date: the window runs from, to or around it, so the date alone is not the window ("since June")
+EXTENT_BEFORE = (r"\b(?:since|from|until|till|through|thru|before|after|between|starting|beginning|ending|as\s+of|up\s+to|prior\s+to)\s+"
+                 r"(?:(?:the|this|last|previous|prior|past|current|early|mid|late|end\s+of|start\s+of|in|on|of|during)\s+)*$")
+
+
+def date_spans(lower):
+    """[(start, end, words)] of every date-like word in `lower` (DATE_LIKE): `start`/`end` hold the word a placement must hold, `words`
+    the phrase around it as the question said it. Empty when the question says nothing date-like."""
+    spans = []
+    for pattern in DATE_LIKE:
+        for m in re.finditer(pattern, lower):
+            if 'w' in m.re.groupindex:
+                start, end = m.span('w')
+            else:   # a month in a date context: the month's name is the word
+                start, end = next(((m.start(i), m.end(i)) for i in range(1, m.re.groups + 1) if m.group(i)), m.span())
+            spans.append((start, end, m[0].strip()))
+    return sorted(set(spans))
 
 INSTRUCTIONS = '''You read one question about a corrugator's records into the semantic model's own terms. Reply with one JSON object and nothing else, exactly one of:
 {"query": QUERY}: the question read as one semantic query;
@@ -94,8 +150,30 @@ Follow the defaults block: each rule there is the plant's ruling. A question tha
 Never write SQL. Never write a figure: TEXT holds no digits, and the code computes every number from the query.'''
 
 
+CHOICES_SHOWN = 12            # the model's valid names a visitor's refusal lists for the field the reply got wrong
+
+
 class Unread(ValueError):
-    """A reply the code refuses: its reason goes back to the model on the retry, and to the visitor after it."""
+    """A reply the code refuses. Its reason goes back to the model on the retry and may quote the reply; `public` is what the visitor
+    reads after the last retry, written only from the code's words, the model's names and the records' values, never the reply's
+    words (the coordinator's round 2 on PR #192, item 3: a figure the model wrote never reaches the visitor). Raised with one
+    argument, the reason is the code's own words, and it is the public text too."""
+
+    def __init__(self, reason, public=None):
+        super().__init__(reason)
+        self.public = reason if public is None else public
+
+
+class NoAddress(Exception):
+    """A checked reading the URL grammar cannot carry or replay: a fault of the code, never the model's, so the offline refusal
+    stands (the coordinator's round 2 on PR #192, item 1). Its one argument is the grammar's exception type, never its text."""
+
+
+def _naming(field, what, choices=()):
+    """The visitor's words for a field of the reply the model got wrong: the field, what it must be, and the model's own valid
+    choices for it (never the reply's words)."""
+    shown = [str(c) for c in list(dict.fromkeys(choices))[:CHOICES_SHOWN]]
+    return f"its {field} is not {what}" + (f"; the model's choices include: {', '.join(shown)}" if shown else '')
 
 
 def normalize(question):
@@ -150,6 +228,13 @@ def nearest(question, examples, k=EXAMPLES_SHOWN):
     return [e for _, _, e in sorted(scored, key=lambda s: s[:2])[:k]]
 
 
+def offered_windows(mdl):
+    """The model's relative windows the planner offers: only those an address can carry (`urls.ADDRESSED_PERIODS`), so a reading in
+    any of them replays from its URL (the coordinator's round 2 on PR #192, item 1: "ptd" was offered with no address)."""
+    from .urls import ADDRESSED_PERIODS
+    return [w for w in mdl.spec['defaults']['relative_windows'] if w['period'] in ADDRESSED_PERIODS]
+
+
 def model_brief(mdl, store):
     """What the model reads of the semantic model: each measure and dimension with its synonyms, the values the records hold
     for each categorical dimension, the relative windows, and the defaults block's rules with who ruled each and when."""
@@ -162,7 +247,7 @@ def model_brief(mdl, store):
         if values:
             entry['values'] = [semantic._plain(v) for v in values[:VALUES_SHOWN]]
         dimensions.append(entry)
-    windows = [{'name': w['name'], 'label': w['label']} for w in mdl.spec['defaults']['relative_windows']]
+    windows = [{'name': w['name'], 'label': w['label']} for w in offered_windows(mdl)]
     # the examples' no-window rule (the year to date, his SLT windows) is not the planner's: the owner's 28 Nov ruling is (no_window_planner)
     rules = [{'id': r['id'], 'rule': r['rule'], 'ruled_by': r['ruled_by'], 'ruled_on': r['ruled_on'], **({'scope': r['scope']} if r.get('scope') else {})}
              for r in mdl.spec['defaults']['rules'] if r['id'] != 'no_window']
@@ -225,29 +310,38 @@ def _text(value, what):
 def window_named(question, day, mdl):
     """The (first, last) dates of the window a question's words name, read on the page's day, or None when the words name none
     or one this check does not place: "last week" and its kin (the window before the page's), "this week" (the page's own), a
-    month by name (the latest one on or before the day), the year to date."""
+    month by name (the latest one on or before the day), the year to date. A placement holds only when every date-like word of the
+    question (`date_spans`) lies inside the words placed and no word of extent stands before them (round 2, item 4): any other
+    date-like word means the question names more than the placed words say, and the model's window stands."""
     from datetime import date as day_of
     from . import semantic_parse
     from .record_store import parse_window, previous_window
     lower = agent.correct_typos(agent.read_shorthand(str(question).lower()))
-    if re.search(semantic_parse.ytd_pattern(mdl), lower):
-        return (day_of(int(day[:4]), 1, 1), day_of.fromisoformat(day))
-    if re.search(r"\b(?:19|20)\d\d\b", lower) or re.search(UNPLACED_DATE, lower):
-        return None   # a year, or date words this check does not place ("August 2025", "the week before last"): the code checks no date
+    placed = None   # (start, end of the words placed, (first, last))
+    ytd = re.search(semantic_parse.ytd_pattern(mdl), lower)
     relative = agent.relative_window(lower)
-    if relative:
-        _, _, start, end = parse_window({'period': relative[1], 'anchor': day})
-        return previous_window(relative[1], start, end)
     this = re.search(r"\b(?:this|current)\s+(?:production\s+)?(day|week|month|(?:accounting\s+|fiscal\s+|4-4-5\s+)?period)\b", lower)
-    if this:
-        grain = 'fiscal' if 'period' in this[1] else this[1]
-        return tuple(parse_window({'period': grain, 'anchor': day})[2:])
     month = re.search(MONTH_SAID, lower)   # a month word in a date context only ("in May", never "may matter")
-    if month:
-        number = agent.MONTH_NAMES[next(g for g in month.groups() if g)]
+    if ytd:
+        placed = (*ytd.span(), (day_of(int(day[:4]), 1, 1), day_of.fromisoformat(day)))
+    elif relative:
+        found = [m for _, pattern in agent.RELATIVE_WINDOWS for m in re.finditer(pattern, lower) if m[0] == relative[0]]
+        _, _, start, end = parse_window({'period': relative[1], 'anchor': day})
+        placed = (*found[0].span(), previous_window(relative[1], start, end))
+    elif this:
+        grain = 'fiscal' if 'period' in this[1] else this[1]
+        placed = (*this.span(), tuple(parse_window({'period': grain, 'anchor': day})[2:]))
+    elif month:
+        group = next(i for i in range(1, month.re.groups + 1) if month.group(i))
+        number = agent.MONTH_NAMES[month.group(group)]
         year = int(day[:4]) - (1 if number > int(day[5:7]) else 0)
-        return tuple(parse_window({'period': 'month', 'anchor': f'{year:04d}-{number:02d}-01'})[2:])
-    return None
+        placed = (*month.span(group), tuple(parse_window({'period': 'month', 'anchor': f'{year:04d}-{number:02d}-01'})[2:]))
+    if placed is None:
+        return None
+    start, end, dates = placed
+    if any(s < start or e > end for s, e, _ in date_spans(lower)) or re.search(EXTENT_BEFORE, lower[:start]):
+        return None   # more date words than the placed ones ("the day before yesterday", "in May last year"), or "since June"
+    return dates
 
 
 def window_words(question, mdl):
@@ -266,8 +360,8 @@ def window_words(question, mdl):
     to_date = re.search(semantic_parse.ytd_pattern(mdl), lower) or re.search(r"\b(?:week|month|period|quarter)\s+to\s+date\b|\b[wmpq]td\b", lower)
     if to_date:
         return to_date[0].strip()
-    other = re.search(UNPLACED_DATE, lower)   # date words of a window the model may write and this file does not place
-    return other[0].strip() if other else None
+    other = date_spans(lower)   # any other date-like word (round 2, item 4): a window the model may write and this file does not place
+    return other[0][2] if other else None
 
 
 class ReadBack:
@@ -315,7 +409,7 @@ class ReadBack:
         """One question's reading: one round of the client for every call it makes (`client.round()` where the client has one,
         the provider adapter's: one budget of calls, seconds and bytes for the question, the coordinator's round 1, item 6)."""
         from .openai_provider import ProviderError
-        retry, calls, call = None, 0, None
+        retry, public, calls, call = None, None, 0, None
         try:
             for _ in range(MAX_CALLS):
                 try:
@@ -340,10 +434,16 @@ class ReadBack:
                 try:
                     reading = self.check(text, question, context)
                 except Unread as exc:
-                    retry = str(exc)
+                    retry, public = str(exc), exc.public   # the model reads the reason; the visitor reads only the public words
                     continue
+                except Exception as exc:   # noqa: BLE001 - a reading the code could not check or give an address (round 2, item 1)
+                    # a fault of the code, never the model's: the offline refusal stands, as for a client error; the log keeps the type
+                    # only, never the text, which may hold the reply's words
+                    name = exc.args[0] if isinstance(exc, NoAddress) else type(exc).__name__
+                    LOG.warning('read-back planner: checking a reading failed with %s; the offline refusal stands', name)
+                    return {'kind': 'refused', 'reason': refusal, 'calls': calls, 'cached': False, 'planner_error': name}
                 return {**reading, 'calls': calls, 'cached': False}
-            return {'kind': 'refused', 'reason': f'The planner could not read the question into the semantic model: {retry}', 'calls': calls,
+            return {'kind': 'refused', 'reason': f'The planner could not read the question into the semantic model: {public}', 'calls': calls,
                     'cached': False, 'read': True}
         finally:
             close = getattr(call, 'close', None) if call is not self.client else None
@@ -412,10 +512,22 @@ class ReadBack:
                 window = self.default_window(day)
                 defaults.append('window')
         elif isinstance(window, str):
+            names = [w['name'] for w in self.offered_windows()]
+            if window not in names:
+                # only the windows an address can carry are offered (round 2, item 1: "ptd" had none)
+                raise Unread(f'window {window!r} is not one of the relative windows offered: {", ".join(names)}',
+                             _naming('window', "one of the model's relative windows", names))
             try:
                 window, _ = semantic.relative_window(window, day, self.mdl)
             except (ValueError, KeyError) as exc:
-                raise Unread(f'window {window!r} is not a relative window of the model: {exc}') from None
+                raise Unread(f'window {window!r} is not a relative window of the model: {exc}',
+                             _naming('window', "one of the model's relative windows", names)) from None
+        try:   # a window the records hold, before anything reads its dates (its words are the model's: the visitor never reads them)
+            semantic.window_of(self.store, window, self.mdl)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Unread(f'the window {window!r} is not one the model reads: {exc}',
+                         'its window is not one the records hold: a relative window\'s name, or {"period": "day", "week", "month" or '
+                         '"fiscal", "anchor": a date the records hold}') from None
         if not confirmed and said:
             named_dates = window_named(question, day, self.mdl)
             if named_dates is not None and isinstance(window, dict):
@@ -424,25 +536,26 @@ class ReadBack:
                     written = (date(int(day[:4]), 1, 1), date.fromisoformat(day)) if window.get('period') == semantic.YTD and window.get('anchor') == day \
                         else tuple(parse_window(window)[2:])
                 except (ValueError, KeyError, TypeError) as exc:
-                    raise Unread(f'the window {window!r} is not one the model reads: {exc}') from None
+                    raise Unread(f'the window {window!r} is not one the model reads: {exc}',
+                                 'its window is not one the model reads') from None
                 if tuple(written) != tuple(named_dates):
                     raise Unread(f'the question names "{said}", {named_dates[0].isoformat()} to {named_dates[1].isoformat()}: '
                                  'write that window')
-        try:
-            agg = self.mdl.measures[semantic.resolve_measure(query['measure'], self.mdl)]['agg']
-        except semantic.SemanticError as exc:
-            raise Unread(str(exc)) from None
-        # each shift beside the total, as the default asks; not where the shifts would not add up to the total (#164's rule): dollars,
-        # whose shifts add up only in whole dollars the way the money ledger splits them, which a later change brings, and a distinct
-        # count, whose shifts can share a record (round 1, item 4); the Read as line says so for both
+        measure = self.names_checked(query)
+        # each shift beside the total, as the default asks; not where the shifts would not add up to the total or cannot be read
+        # (#164's rule, semantic.shift_breakout): dollars, whose shifts add up only in whole dollars the way the money ledger splits them,
+        # a distinct count, whose shifts can share a record (round 1, item 4), and a measure recorded per roll, which carries no shift
+        # (round 2, item 2); the Read as line says so for each
         each_shift = 'window' in defaults and shift is None and 'shift' not in (query.get('group_by') or []) \
-            and 'shift' not in (query.get('filters') or {}) and query.get('compare') is None and agg not in ('priced', 'count_distinct')
+            and query.get('compare') is None and semantic.shift_breakout(measure, self.mdl) is None
         arguments = {**query, 'window': window, 'shift': shift}
         if each_shift:
             arguments['each_shift'] = True
         try:
             valid = semantic.validate(arguments, self.store, self.mdl)
         except semantic.SemanticError as exc:
+            # every name of the reply resolved above (names_checked), so the validator's words are the model's names, the records'
+            # values and its own: the reply's words never reach the visitor through them
             raise Unread(str(exc)) from None
         scoped, valid = self.place(valid, context)
         lead = {}
@@ -463,8 +576,8 @@ class ReadBack:
         try:
             url = canonical_url(request, scoped, machine_id=self.store.machine_id)
             back = resolve_url(url, self.store)
-        except ValueError as exc:
-            raise Unread(f'the reading has no address that replays it: {exc}') from None
+        except Exception as exc:   # noqa: BLE001 - any failure of the grammar (round 2, item 1: a KeyError for "ptd" escaped the planner)
+            raise NoAddress(type(exc).__name__) from None
         if back['request']['plan'][0]['arguments'] != valid.to_arguments():
             raise Unread('the reading\'s address does not replay the same query')
         from .examples import describe
@@ -481,6 +594,39 @@ class ReadBack:
             words += ' · ' + SemanticAnswer.no_shift_breakout(
                 {'measure': valid.measure, 'shift': valid.shift, 'group_by': valid.group_by, 'query': valid.to_arguments()})
         return {'request': request, 'context': scoped, 'url': url, 'defaults': defaults, 'read_as': words}
+
+    def offered_windows(self):
+        return offered_windows(self.mdl)
+
+    def names_checked(self, query):
+        """The reply's measure, resolved, after every name the reply wrote is checked against the model and the records: the measure,
+        each group_by dimension, each filter's dimension and value, and the share's value. Unread's reason may quote the reply (the
+        model reads it on the retry); its public words name the field and the model's valid choices, never the reply's words (round 2,
+        item 3: "stacker lost 421.10 minutes" as a measure, "Stacker, 87 stops" as a filter value)."""
+        def resolved(field, what, find, *args, choices=()):
+            try:
+                return find(*args)
+            except semantic.SemanticError as exc:
+                raise Unread(str(exc), _naming(field, what, exc.choices or choices)) from None
+        mdl = self.mdl
+        measure = resolved('measure', 'a measure of the semantic model', semantic.resolve_measure, query['measure'], mdl, choices=list(mdl.measures))
+        by = [resolved('group_by', 'a list of the semantic model\'s dimensions', semantic.resolve_dimension, name, mdl, choices=list(mdl.dimensions))
+              for name in query.get('group_by') or []]
+        for name, value in (query.get('filters') or {}).items():
+            dim = resolved('filters', 'a map of the semantic model\'s dimensions to values', semantic.resolve_dimension, name, mdl,
+                           choices=list(mdl.dimensions))
+            if dim == 'shift':
+                # the shift goes in its own field, where the question's words check it: a filter would pass that check by
+                raise Unread('a shift is written in the shift field, never as a filter: shift is 1, 2 or 3, or null for all shifts')
+            if mdl.dimensions[dim]['type'] == 'time':
+                raise Unread(f'{dim} is a time dimension: the window sets the time, never a filter')
+            if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+                raise Unread(f'the filter on {dim} takes one value the records hold', _naming(f'filter on {dim}', 'one value the records hold'))
+            resolved(f'filter on {dim}', 'a value the records hold', semantic.resolve_value, dim, value, self.store, mdl)
+        share = query.get('share')
+        if share is not None and len(by) == 1 and mdl.dimensions[by[0]]['type'] != 'time':
+            resolved('share', f'a value of {by[0]} the records hold', semantic.resolve_value, by[0], share, self.store, mdl)
+        return measure
 
     def names_measure(self, question):
         """Whether the question's words name a measure: a measure's name, label or synonym, or a unit (a unit said is that measure's
@@ -518,7 +664,8 @@ class ReadBack:
             return agent.Context(day, shift, scope=scope, period=period, rates=rates), semantic.validate({**valid.to_arguments(), 'window': {**window, 'anchor': day}}, self.store, self.mdl)
         held = [d for d in self.store.production_days if start.isoformat() <= d <= end.isoformat()]
         if not held:
-            raise Unread(f'the window {start.isoformat()} to {end.isoformat()} holds no production day of the records')
+            raise Unread(f'the window {start.isoformat()} to {end.isoformat()} holds no production day of the records',
+                         'its window holds no production day of the records')
         if window['period'] != period and start <= date.fromisoformat(day) <= end:
             anchor = day   # "this week" under Day: the page stays, the window is the one that holds its day
             moved = agent.Context(day, shift, scope=scope, period=period, rates=rates)
@@ -538,7 +685,8 @@ class ReadBack:
             try:
                 (query,), _ = queries(example, context.production_day, window, self.mdl)
                 read = self.query_of({k: v for k, v in query.items() if k in QUERY_FIELDS}, question, context, confirmed=True)
-            except (Unread, ValueError):
+            except Exception as exc:   # noqa: BLE001 - Unread, a ValueError or the grammar's NoAddress
+                LOG.debug('read-back planner: example %s does not hold on this page (%s)', example.get('id'), type(exc).__name__)
                 return None   # the example's plan does not hold on this page: the planner reads the question instead
             return {'kind': 'example', 'example': example['id'], **read, 'calls': 0, 'cached': False}
         return None
