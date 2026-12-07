@@ -25,6 +25,8 @@ from . import semantic
 GRAIN_TO_CONTROL = {'day': 'day', 'week': 'week', 'month': 'month', 'period': 'accounting'}
 GRAIN_TO_TOOL = {'day': 'day', 'week': 'week', 'month': 'month', 'period': 'fiscal'}
 TOOL_TO_GRAIN = {v: k for k, v in GRAIN_TO_TOOL.items()}
+# the window periods an address carries: the Period control's grains, a named month, the year to date and the period to date
+ADDRESSED_PERIODS = frozenset((*TOOL_TO_GRAIN, semantic.YTD, *semantic.TO_DATE))
 CONTROL_TO_GRAIN = {v: k for k, v in GRAIN_TO_CONTROL.items()}
 # The day-shaped intents of the offline router and their measure names. Under the day grain they
 # run the daily tools; under a ranged grain they take their period form (agent.period_plan).
@@ -58,9 +60,10 @@ SEMANTIC_FILTERS = tuple(d for d in semantic.model().dimensions if semantic.mode
 # opens with both, the review of PR #155: "32-C and 26-C", "shift 1 versus shift 2").
 SEMANTIC_ORDERS = {'most': 'value', 'least': 'value_asc'}
 QUERY_FIELDS = ('measure', 'by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'shifts', 'rank', 'lens', 'want',
-                'rates', 'corrupt', 'after', 'format', 'm', 'top', 'share', 'vs', *(f for f in SEMANTIC_FILTERS if f != 'kind'), 'waste')
+                'rates', 'corrupt', 'after', 'format', 'm', 'top', 'share', 'vs', *(f for f in SEMANTIC_FILTERS if f != 'kind'), 'waste',
+                'each', 'default')
 PARAM_ORDER = ('measure', 'm', 'window', 'by', 'rank', 'top', 'share', 'vs', 'kind', 'unit', 'metric', *(f for f in SEMANTIC_FILTERS if f != 'kind'),
-               'waste', 'weeks', 'compare', 'against', 'shifts', 'lens', 'want', 'rates', 'corrupt', 'after')
+               'waste', 'weeks', 'compare', 'against', 'shifts', 'each', 'default', 'lens', 'want', 'rates', 'corrupt', 'after')
 AGAINST = ('baseline', 'previous', 'shift')   # measure=speedvar: what the speed gap is measured from; baseline is the default
 AGAINST_ALIASES = {'target': 'baseline'}   # before the owner's speed baseline (issue #101) the default was each grade's target
 LENSES = ('supervisor', 'ownership')   # get_opportunities' owner lenses (issue #101); `all` is the default and is omitted
@@ -122,6 +125,8 @@ def canonical_url(request, context, corrupt=False, machine_id='CORR-1', after=()
         if window is not None and (window['period'], window['anchor']) != (control, day):
             if window['period'] == semantic.YTD and window['anchor'] == day:
                 window_param = semantic.YTD                                          # "year to date" (issue #185): the semantic model's
+            elif window['period'] in semantic.TO_DATE and window['anchor'] == day:
+                window_param = window['period']                                      # "period to date" (issue #172), as ytd
             elif window['anchor'] == day:
                 window_param = TOOL_TO_GRAIN[window['period']]                      # "this week" under Day
             elif window['period'] == 'month' and window['anchor'].endswith('-01'):
@@ -154,6 +159,10 @@ def canonical_url(request, context, corrupt=False, machine_id='CORR-1', after=()
             params.extend((dim, _semantic_text(value)) for dim, value in first['filters'].items())
             if first.get('compare') == 'previous':
                 params.append(('compare', 'prev'))
+            if first.get('each_shift'):
+                params.append(('each', 'shift'))   # each shift beside the total (issue #172): the query's own field
+            if lead.get('window_default'):
+                params.append(('default', 'window'))   # the window is the owner's no-window default, which the Read as line states
         elif tools in PERIOD_SHAPES:
             measure = 'summary' if request.get('intent') == 'period_summary' else PERIOD_SHAPES[tools]
             if measure in ('overview', 'summary'):
@@ -312,7 +321,8 @@ def resolve_url(url, store, max_turns=4, depth=0):
                 raise ValueError(f'{exc} ({typed} becomes measure={measure})') from None
             raise
         request['asked'] = _wants(fields.get('want'))
-    for key in ('by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'rank', 'lens', 'm', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'waste'):
+    for key in ('by', 'kind', 'unit', 'metric', 'weeks', 'window', 'compare', 'against', 'rank', 'lens', 'm', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'waste',
+                'each', 'default'):
         if key in fields and key not in _used(measure, fields):
             hint = ''
             if key == 'compare':
@@ -367,7 +377,7 @@ def _used(measure, fields):
     if measure == 'quantity':
         return {'window', 'metric', 'reason', 'place', 'grade', 'waste'}
     if measure == 'semantic':
-        return {'m', 'by', 'window', 'compare', 'rank', 'top', 'share', 'vs', *SEMANTIC_FILTERS}
+        return {'m', 'by', 'window', 'compare', 'rank', 'top', 'share', 'vs', *SEMANTIC_FILTERS, 'each', 'default'}
     if measure in STORE_MEASURES:
         return {'window'}
     return set()
@@ -424,14 +434,15 @@ def _window(value, tool_period, day):
     inside the dataset or not: the tool answers with its own reason)."""
     if value is None:
         return {'period': tool_period, 'anchor': day}
-    if value == semantic.YTD:   # the year to date, 1 January through the day (issue #185): measure=semantic only (_request)
-        return {'period': semantic.YTD, 'anchor': day}
+    if value == semantic.YTD or value in semantic.TO_DATE:
+        # the year to date, 1 January through the day (issue #185), or the 4-4-5 period to date (issue #172): measure=semantic only
+        return {'period': value, 'anchor': day}
     if value in GRAIN_TO_TOOL and value != 'day':
         return {'period': GRAIN_TO_TOOL[value], 'anchor': day}
     if re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', value):
         return {'period': 'month', 'anchor': value + '-01'}
-    raise ValueError('window is week, month, period (the 4-4-5 period containing the day), ytd (the year to date, measure=semantic) '
-                     'or a month as YYYY-MM')
+    raise ValueError('window is week, month, period (the 4-4-5 period containing the day), ytd (the year to date, measure=semantic), '
+                     'ptd (the 4-4-5 period to date, measure=semantic) or a month as YYYY-MM')
 
 
 def _wants(value):
@@ -448,9 +459,10 @@ def _request(measure, fields, context, window, store=None):
     shifts = _shift_list(fields.get('shifts'), scope, shift)
     if measure == 'semantic':
         return _semantic(fields, context, window, shifts, store)
-    if window['period'] == semantic.YTD:
-        # the reports and the period tools read no year to date (their year period is issue #106): the semantic model alone does
-        raise ValueError('window=ytd (the year to date) is read by the semantic model only: ask it with measure=semantic&m=<measure>')
+    if window['period'] == semantic.YTD or window['period'] in semantic.TO_DATE:
+        # the reports and the period tools read no year or period to date (their year period is issue #106): the semantic model alone does
+        raise ValueError(f'window={window["period"]} (the {"year" if window["period"] == semantic.YTD else "4-4-5 period"} to date) is read by '
+                         'the semantic model only: ask it with measure=semantic&m=<measure>')
     if measure in MEASURE_INTENTS:
         intent = MEASURE_INTENTS[measure]
         group_by, kind = 'reason', None
@@ -641,9 +653,20 @@ def _semantic(fields, context, window, shifts, store):
             rank_by = None
         if rank_by:
             measure, lead['default'] = rank_by['measure'], True
+    if fields.get('each', 'shift') != 'shift':
+        raise ValueError('each=shift puts each shift beside the total of all shifts; no other breakout applies')
+    if fields.get('default', 'window') != 'window':
+        raise ValueError('default=window says the window is the plant\'s default for a question that names none; nothing else is marked')
+    if 'default' in fields:
+        lead['window_default'] = True   # issue #172: the owner's no-window default, stated by the Read as line
     query = semantic.SemanticQuery(measure=measure, group_by=group_by, filters=filters, window=window,
-                                   compare='previous' if compare else None, order=order, limit=limit, shift=shift, share=share)
+                                   compare='previous' if compare else None, order=order, limit=limit, shift=shift, share=share,
+                                   each_shift='each' in fields)
     query = semantic.validate(query, store)
+    if lead.get('window_default') and (query.window['period'] != 'week' or 'window' in fields or getattr(context, 'period', 'day') != 'week'):
+        # the owner's no-window default is a Mon-Fri week (issue #172): the mark says so of that window and of no other
+        raise ValueError('default=window marks the owner\'s no-window default, the previous Mon-Fri week: it goes on a /week/ page, '
+                         'with no window= field')
     if lead.get('shares') and semantic.model().measures[query.measure]['agg'] not in semantic.ADDITIVE:
         raise ValueError('share=each reads each row of a single by= dimension as its share of the total, for a count or a sum')
     if 'vs' in fields:   # two values of the split compared: the card leads with both (the review of PR #155)

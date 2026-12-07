@@ -852,13 +852,13 @@ def test_the_answer_leads_with_the_asked_measure_and_every_figure_cites_its_row(
     finally:
         analysis.close()
     data = answer['trace'][0]['data']
-    head = answer['sections'][0]
+    head = answer['sections'][1]   # after the Read as line, which leads (issue #172)
     assert head == f'Downtime this week: **{data["value"]:.2f}%** of scheduled minutes (query 1)'
     for i, row in enumerate(data['rows']):
-        line = answer['sections'][1 + i]
+        line = answer['sections'][2 + i]   # after the Read as line and the headline
         assert line.startswith(f'- {row["label"]}: **{row["value"]:.2f}%** of scheduled minutes') and line.endswith(f'(query 1 · row {i})')
     maintenance = next(i for i, r in enumerate(data['rows']) if r['kind'] == 'Maintenance')
-    assert data['rows'][maintenance]['band_text'] in answer['sections'][1 + maintenance]   # the owner's maintenance band, from targets.json
+    assert data['rows'][maintenance]['band_text'] in answer['sections'][2 + maintenance]   # the owner's maintenance band, from targets.json
     assert 'Scheduled' not in [r['label'] for r in data['rows']] and 'Planned maintenance (scheduled)' in [r['label'] for r in data['rows']]
     assert answer['tables'][0]['title'] == S.TOOL and answer['charts'][0]['rows'] == data['rows']
     looks = answer['sections'][answer['sections'].index('Where to look') + 1:]
@@ -1081,7 +1081,7 @@ def test_the_answer_says_a_cut_share_is_read_against_the_whole_window(store):
         finally:
             analysis.close()
         data = answer['trace'][0]['data']
-        assert answer['sections'][0] == head.format(v=f'{data["value"]:.2f}') and note in answer['sections']
+        assert answer['sections'][0].startswith('Read as: ') and answer['sections'][1] == head.format(v=f'{data["value"]:.2f}') and note in answer['sections']
 
 
 TIME_SPLITS = ((FISCAL, 'week', None), (FISCAL, 'week', 3), (MONTH, 'week', None), (MONTH, 'month', None), (MONTH, 'month', 3),

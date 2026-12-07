@@ -29875,6 +29875,115 @@
     "raises": "^'5' asks for a subset"
    },
    "note": "Issue #185, the coordinator's catch-up comment on PR #186 at 161eabb, part 2, the reviewer subagent's re-check of 25145f5: a ranking's count ('the 5 longest') is no day: refused as at 161eabb and as 'stops in August, the 5 longest'; 25145f5 answered the selected day."
+  },
+  {
+   "id": "read-as-leads-the-worked-ranking",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "top 5 maintenance downtime reasons this week",
+   "note": "Issue #172, PR 1 of 2, part 2 (the coordinator's comment 7256953477): 'Read as: ...' leads every semantic answer, built from the validated query, so a reader sees what was asked of the data before a figure. On main it came after the findings and the total.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=downtime_minutes&window=week&by=reason&rank=most&top=5&kind=Maintenance",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "first_section_match": "^Read as: downtime in min, stop kind Maintenance by stop reason, Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, largest first, top 5\\.$",
+    "sections_match": [
+     "^Knife / slitter jam had the most downtime, stop kind Maintenance this week: \\*\\*35\\.08 min\\*\\* \\(query 1 · row 0\\)$"
+    ]
+   }
+  },
+  {
+   "id": "read-as-leads-an-address",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "url": "/corr/1/day/2026-09-14?measure=semantic&m=setups&window=week&by=shift",
+   "note": "Issue #172, PR 1 of 2, part 2: an address replays its reading too, and the reading leads the card as it does a typed question's.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=setups&window=week&by=shift",
+    "status": "complete",
+    "first_section_match": "^Read as: setups by shift, Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts\\.$",
+    "sections_match": [
+     "^Setups this week: \\*\\*577 setups\\*\\* \\(query 1\\)$"
+    ]
+   }
+  },
+  {
+   "id": "read-as-states-the-no-window-default-and-each-shift",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "url": "/corr/1/week/2026-09-07?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5&kind=Operator&each=shift&default=window",
+   "note": "Issue #172, PR 1 of 2, part 1: the owner's no-window default (2026-11-28) as the read-back planner writes it, the previous Mon-Fri week, all shifts, each shift beside the total, replayed from its address with no model call. The Read as line states the default and the breakout; each=shift and default=window are refused on main.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-07?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5&kind=Operator&each=shift&default=window",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ],
+    "first_section_match": "^Read as: downtime in min, stop kind Operator by stop reason, Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\) \\(the question names no window: the week before, the plant's default\\), all shifts, each shift beside the total, largest first, top 5\\.$",
+    "sections_match": [
+     "^Missed splice had the most downtime, stop kind Operator this week: \\*\\*103\\.43 min\\*\\* \\(query 1 · row 0\\)$",
+     "^Each shift, beside the total: Shift 1 75\\.27 min · Shift 2 69\\.95 min · Shift 3 63\\.81 min\\.$",
+     "^In all, stop kind Operator this week: 209\\.03 min$"
+    ]
+   }
+  },
+  {
+   "id": "top-n-family-stacker-downtime-reasons-this-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "top 3 stacker downtime reasons this week",
+   "known_defect": "Issue #172 (found by the top N family of PR #192, tests/test_top_n_family.py): the hand router answers it with the day's whole downtime review (measure=review): no Stacker filter, no top N, the selected day whatever the window said. The ranking of downtime minutes by reason at the stacker is the family's oracle; the read-back planner is reached only on a refusal, so this stays a defect of the offline readers until 'stacker' before 'downtime reasons' is read as the place.",
+   "note": "Issue #172, part 4: one of the twenty top-N family questions with a place that the offline path answers as another card.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=downtime_minutes&window=week&by=reason&rank=most&top=3&place=Stacker",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ]
+   }
+  },
+  {
+   "id": "top-n-family-biggest-stacker-downtime-problems-last-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "biggest stacker downtime problems last week",
+   "known_defect": "Issue #172 (found by the top N family of PR #192, tests/test_top_n_family.py): the hand router answers it with the day's whole downtime review (measure=review): no Stacker filter, no top N, the selected day whatever the window said. The ranking of downtime minutes by reason at the stacker is the family's oracle; the read-back planner is reached only on a refusal, so this stays a defect of the offline readers until 'stacker' before 'downtime reasons' is read as the place.",
+   "note": "Issue #172, part 4: the same family, a phrasing with no N (five, the owner's default) and a window that moves the page.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-07?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5&place=Stacker",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ]
+   }
+  },
+  {
+   "id": "top-n-family-top-stacker-downtime-reasons",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "top stacker downtime reasons",
+   "known_defect": "Issue #172 (found by the top N family of PR #192, tests/test_top_n_family.py): the hand router answers it with the day's whole downtime review (measure=review): no Stacker filter, no top N, the selected day whatever the window said. The ranking of downtime minutes by reason at the stacker is the family's oracle; the read-back planner is reached only on a refusal, so this stays a defect of the offline readers until 'stacker' before 'downtime reasons' is read as the place.",
+   "note": "Issue #172, part 4: the same family with no window named, which offline is the selected day.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5&place=Stacker",
+    "status": "complete",
+    "tools_only": [
+     "semantic_query",
+     "render_chart"
+    ]
+   }
   }
  ]
 }

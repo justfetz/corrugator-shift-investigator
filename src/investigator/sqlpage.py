@@ -463,9 +463,10 @@ def figures(root, store=None):
     if valid_kind := arguments['filters'].get('kind'):
         if valid_kind not in kinds:
             raise PageError(f'the records hold no stop kind {valid_kind}')
-    out['card'] = _quote([s for s in result['sections'] if not s.startswith('Read as:')][:1])
+    finding = next(s for s in result['sections'] if not s.startswith('Read as:'))   # the card leads with its reading (#172), then this
+    out['card'] = _quote([finding])
     out['card.tools'] = ', '.join(_code(e['tool']) for e in result['trace'])
-    ref = re.search(r'\(query (\d+) · row (\d+)\)', result['sections'][0])
+    ref = re.search(r'\(query (\d+) · row (\d+)\)', finding)
     step = result['trace'].index(entry) + 1
     if not ref or (int(ref.group(1)), int(ref.group(2))) != (step, 0):
         raise PageError('the first finding does not cite the first row of the semantic query')
