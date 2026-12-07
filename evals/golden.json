@@ -2315,27 +2315,32 @@
    "mode": "offline",
    "question": "Is it bond or warp?",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=waste",
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=reject_sqft&by=reject_family&vs=BOND,WARP",
     "status": "complete",
     "tools": [
      {
-      "tool": "get_waste_breakdown",
+      "tool": "semantic_query",
       "arguments": {
+       "measure": "reject_sqft",
+       "group_by": [
+        "reject_family"
+       ],
        "window": {
         "period": "day",
         "anchor": "2026-09-14"
-       },
-       "shift": null
+       }
       }
      }
     ],
-    "charts": 1,
-    "sections_match": "^- Dry-end: bond: \\*\\*[0-9.]+%\\*\\* of gross · [0-9.,]+ sq ft",
-    "tables": [
-     "get_waste_breakdown"
-    ]
+    "sections_match": [
+     "^(Bond|Warp) had more dry-end rejects than (Bond|Warp): \\*\\*[0-9.,]+ sq ft\\*\\*",
+     "^- Bond: \\*\\*[0-9.,]+ sq ft\\*\\*",
+     "^- Warp: \\*\\*[0-9.,]+ sq ft\\*\\*"
+    ],
+    "sections_not_match": "side trim"
    },
-   "note": "The owner's scope ruling (2026-11-13) moves its address: a number asked with no shift named answers all shifts."
+   "note": "The owner's scope ruling (2026-11-13) moves its address: a number asked with no shift named answers all shifts. Issue #166, row 72 (top 30) and batch 1 case 6, which the owner approved on 2026-11-14 with his refinement (comment 6884251757): the question leads with the dry-end reject families, bond and warp named and side by side, the larger first, and never with side trim. Before, this case pinned the waste breakdown (PR #123's reading), which leads with side trim and folds warp under 'more'.",
+   "reviewed_by": "owner-pending"
   },
   {
    "id": "period-waste-month",
@@ -2344,23 +2349,30 @@
    "scope": "day",
    "question": "Is it bond or warp this month?",
    "expect": {
-    "url": "/corr/1/day/2026-09-14?measure=waste&window=month",
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=reject_sqft&window=month&by=reject_family&vs=BOND,WARP",
     "status": "complete",
     "tools": [
      {
-      "tool": "get_waste_breakdown",
+      "tool": "semantic_query",
       "arguments": {
+       "measure": "reject_sqft",
+       "group_by": [
+        "reject_family"
+       ],
        "window": {
         "period": "month",
         "anchor": "2026-09-14"
-       },
-       "shift": null
+       }
       }
      }
     ],
-    "charts": 1,
-    "sections_match": "September 2026 .*, all shifts, versus August 2026"
-   }
+    "sections_match": [
+     "^(Bond|Warp) had more dry-end rejects than (Bond|Warp) this month: \\*\\*[0-9.,]+ sq ft\\*\\*"
+    ],
+    "sections_not_match": "side trim"
+   },
+   "reviewed_by": "owner-pending",
+   "note": " Issue #166, row 72 (top 30) and batch 1 case 6, which the owner approved on 2026-11-14 with his refinement (comment 6884251757): the question leads with the dry-end reject families, bond and warp named and side by side, the larger first, and never with side trim. Before, this case pinned the waste breakdown (PR #123's reading), which leads with side trim and folds warp under 'more'."
   },
   {
    "id": "period-waste-week",
@@ -29875,6 +29887,124 @@
     "raises": "^'5' asks for a subset"
    },
    "note": "Issue #185, the coordinator's catch-up comment on PR #186 at 161eabb, part 2, the reviewer subagent's re-check of 25145f5: a ranking's count ('the 5 longest') is no day: refused as at 161eabb and as 'stops in August, the 5 longest'; 25145f5 answered the selected day."
+  },
+  {
+   "id": "pm166-which-crew-runs-fastest",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "which crew runs fastest",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 107. 'runs' after a dimension is the verb, never the paper-run dimension: main split crew and paper run together and led with one run's 844.1 ft/min as if it were Crew A's speed.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=speed_run_fpm&by=crew&rank=most",
+    "status": "complete",
+    "sections_match": [
+     "^Crew [ABC] had the highest speed without stops: \\*\\*[0-9.,]+ ft/min\\*\\*"
+    ],
+    "sections_not_match": "WE20"
+   }
+  },
+  {
+   "id": "pm166-is-night-shift-the-problem-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "is night shift the problem",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 100 (top 30). The records number the shifts and name none by its hours, so 'night shift' is refused by name, as the stops question refuses it; main answered shift 2, the selected one, without a word.",
+   "expect": {
+    "raises": "'night shift' names a shift the router does not read"
+   }
+  },
+  {
+   "id": "pm166-night-shift-is-always-the-problem-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "night shift is always the problem",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 142 (top 30): as row 100; main answered shift 2's overview for one day.",
+   "expect": {
+    "raises": "'night shift' names a shift the router does not read"
+   }
+  },
+  {
+   "id": "pm166-speed-to-target-last-shift-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "speed to target last shift",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 5: 'last shift' refused by name, as 'How many stops did the last shift have?' is (allow-last-shift-refused); main answered shift 2 with no word that 'last shift' was dropped.",
+   "expect": {
+    "raises": "'last shift' names a shift the router does not read"
+   }
+  },
+  {
+   "id": "pm166-glue-stops-this-mnth",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "glue stops this mnth",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 36: 'mnth' is the month, said short; main dropped both 'glue' and the window and answered the selected day's downtime review.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=quantity&window=month&metric=stops&reason=glue-starch",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9,]+ stops\\*\\* for Glue / starch · [0-9.,]+ minutes"
+    ]
+   }
+  },
+  {
+   "id": "pm166-how-much-200c-did-we-run-in-sept",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "how much 200-C did we run in sept",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 50: the grade named is a filter. Main read September but answered every grade's 162,481.0 MSF, 200-C dropped.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=msf&window=2026-09&grade=200-C",
+    "status": "complete",
+    "sections_match": [
+     "^Volume, board grade \\(quality id\\) 200-C this month: \\*\\*[0-9.,]+ MSF\\*\\*"
+    ],
+    "sections_not_match": "across 6 grades"
+   }
+  },
+  {
+   "id": "pm166-slitter-scorer-stops-since-the-rebuild-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "slitter scorer stops since the rebuild",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 131: 'since the rebuild' starts a window at an event the records do not date: refused by name. Main dropped the place and the window and answered the day's downtime review.",
+   "expect": {
+    "raises": "'since the rebuild' starts a window at an event the records do not date"
+   }
+  },
+  {
+   "id": "pm166-operator-and-maintenance-downtime-pct-this-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "operator and maintenance downtime % this week",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 18 (top 30), and batch 1 case 1 the owner approved on 2026-11-14: operator % and maintenance % of scheduled minutes, each against its own 2.5% band (comment 6886610714: a question naming a kind leads with that kind). Main gave the combined 2.90% against the 5% band.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=downtime_pct&window=week&by=kind&vs=Operator,Maintenance",
+    "status": "complete",
+    "sections_match": [
+     "^Operator had a higher downtime than Maintenance this week: \\*\\*[0-9.]+%\\*\\* of scheduled minutes · on target \\(2\\.5% or under\\)",
+     "^- Maintenance: \\*\\*[0-9.]+%\\*\\* of scheduled minutes · on target \\(2\\.5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-top-5-losses-ytd-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "top 5 losses ytd",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 114 (top 30), and batch 1 case 4: the money levers are not priced over the year to date yet, so the losses year to date are refused by name with questions that answer. Main refused with 'The question names no measure the semantic model holds', which names neither the losses nor the window.",
+   "expect": {
+    "raises": "Losses year to date are not priced yet"
+   }
   }
  ]
 }
