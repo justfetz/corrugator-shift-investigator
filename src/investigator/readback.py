@@ -98,6 +98,14 @@ CLOCK_UNITS = r"(?:hours?|hrs?)"   # "hours" is also a measure's unit ("the hour
 SEASONS = r"(?:summer|winter|spring|fall|autumn)"   # "fall" and "spring" are verbs and parts too: a season only after a determiner of time
 WEEKDAY_NAMES = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 STRONG_DETERMINER = r"(?:this|that|these|those|last|past|previous|prior|next|coming|current|recent|few|several|couple(?:\s+of)?)"
+TIME_DETERMINER = r"(?:last|past|previous|prior|next|coming|current|recent)"   # a word of time itself: "last shutdown week stops"
+# "this" and "that" take a unit as a time expression ("this week stops"); "these", "those", "several" and "few" are also plain
+# determiners ("those night crews", "several days late"), and "that" a pronoun ("the stops that took two days"), so with them a unit
+# names a window only heading its phrase, after a closed modifier
+PLAIN_DETERMINER = r"(?:these|those|several|few|couple(?:\s+of)?)"
+CLOSED_MODIFIER = (r"(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|few|several|couple(?:\s+of)?|"
+                   r"dozen|production|calendar|working|work|business|accounting|fiscal|4-4-5|full|whole|entire|first|second|third|fourth|"
+                   r"final|other|past|last|coming|shutdown|holiday|outage|maintenance|pm|christmas|thanksgiving)")
 NUMBER_WORD = r"(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|few|several|couple(?:\s+of)?|dozen)"
 # a word between the determiner and the unit: a number, or any word but a function word, a superlative (a ranking: "the worst day") or
 # a word of a split ("the stops per day")
@@ -116,22 +124,36 @@ HEADS = (rf"(?=\s*(?:$|[?.!,;:)])|['’]s?\b|\s+(?:of|to|through|thru|until|till
 TO_DATE_WORDS = r"(?:week|month|period|quarter|year)[\s-]+to[\s-]+date|[wmpqy]td"
 # each pattern's group `w` is the date-like word a placement must hold; the whole match is the words a send-back quotes
 DATE_LIKE = (
-    # a unit of time after a determiner of time ("last weekend", "the past couple weeks", "this summer"), never in a split
-    rf"(?<!\bby\s)(?<!\bper\s)\b{STRONG_DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{CALENDAR_UNITS}|{SEASONS})\b(?!\s+shifts?\b)",
+    # a unit of time after a word of time ("last weekend", "the past couple weeks", "last shutdown week"), never in a split
+    rf"(?<!\bby\s)(?<!\bper\s)\b{TIME_DETERMINER}\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{CALENDAR_UNITS}|{SEASONS})\b(?!\s+shifts?\b)",
+    # ... after "this" or "that" ("this week", "this whole week", "that summer")
+    rf"(?<!\bby\s)(?<!\bper\s)\b(?:this|that)\s+(?:{CLOSED_MODIFIER}[\s-]+){{0,1}}(?P<w>{SINGULAR_UNITS}|{SEASONS})\b(?!\s+shifts?\b)",
+    # ... after a plain determiner, heading its phrase ("these two weeks", "several days ago"; never "those night crews")
+    rf"(?<!\bby\s)(?<!\bper\s)\b{PLAIN_DETERMINER}\s+(?:{CLOSED_MODIFIER}[\s-]+){{0,1}}(?P<w>{CALENDAR_UNITS})\b{HEADS}",
     # ... after a bare "the": one unit heading its phrase ("over the weekend", "the shutdown week", "the day before yesterday"); a
     # plural there is a set ranked ("the days with the most stops"); after "of" it is the part a noun takes ("the time of the day",
     # "the rest of the day"), a window only as a part of a window says it ("the end of the month", below)
     rf"(?<!\bby\s)(?<!\bper\s)(?<!\bof\s)\bthe\s+(?:{UNIT_MODIFIER}[\s-]+){{0,1}}"
     rf"(?P<w>{SINGULAR_UNITS})\b{HEADS}",
-    rf"\bin\s+the\s+(?P<w>{SEASONS})\b{HEADS}",
-    rf"(?<!\bby\s)(?<!\bper\s)\b(?:{STRONG_DETERMINER}|the)\s+(?:{UNIT_MODIFIER}[\s-]+){{0,2}}(?P<w>{QUARTER})\b"
+    rf"\bin\s+the\s+(?P<w>{SEASONS})\b{HEADS}|\bthe\s+(?P<w2>summer|winter|autumn)\b{HEADS}",   # "fall" and "spring" only "in the"
+    rf"(?<!\bby\s)(?<!\bper\s)\b{STRONG_DETERMINER}\s+(?:{CLOSED_MODIFIER}[\s-]+){{0,2}}(?P<w>{QUARTER})\b"
     rf"(?!\s+of\b(?!\s+(?:the\s+)?(?:year|(?:19|20)\d\d)\b))(?!\s+shifts?\b)",
+    # a bare "the" with one quarter heading its phrase ("the first quarter of 2026"; never "the quarter with the most downtime")
+    rf"(?<!\bby\s)(?<!\bper\s)\bthe\s+(?:{CLOSED_MODIFIER}[\s-]+){{0,1}}(?P<w>quarter|qtr)\b"
+    rf"(?!\s+of\b(?!\s+(?:the\s+)?(?:year|(?:19|20)\d\d)\b)){HEADS}",
+    # a part of a window: "the first half of the year", "H1", "this month's first week", "last week's first two days"
+    rf"\b(?P<w>(?:first|second|1st|2nd|latter|last|back|front)\s+half|h[12])\b",
+    rf"['’]s\s+(?P<w>(?:first|second|third|fourth|last|final|opening|closing)\s+(?:{NUMBER_WORD}\s+)?(?:{CALENDAR_UNITS}|shifts?))\b",
+    # a day or a time of year by its name, and the window before the last ("the week before last", "the shift before last")
+    r"\b(?P<w>holidays?|christmas|xmas|thanksgiving|easter|new\s+year['’]?s?|before\s+last)\b",
     rf"\b(?:last|past|previous|prior|next)\s+(?:{NUMBER_WORD}\s+)?(?P<w>{CLOCK_UNITS})\b",
     rf"\b{NUMBER_WORD}\s+(?:{CALENDAR_UNITS}|{CLOCK_UNITS})\s+(?P<w>ago|back|earlier)\b",
     r"\b(?P<w>yesterday|today|tonight|tomorrow|overnight|ago|recently|lately)\b",
     rf"\b(?P<w>{TO_DATE_WORDS})\b",
-    r"\b(?P<w>(?:month|quarter|year|period)[\s-]end|end\s+of\s+(?:the\s+)?(?:day|night|week|month|quarter|year|period))\b",
-    r"\b(?P<w>q[1-4]|p(?:1[0-3]|[1-9])|fy\s*'?\d{2,4}|ww\s*\d{1,2}|(?:week|wk|period|month|quarter|qtr)\s*#?\s*\d{1,2})\b",
+    # "month end", "the end of the month" ("the end of the day" is an idiom as often as a time, so it is none)
+    r"\b(?P<w>(?:month|quarter|year|period)[\s-]end|end\s+of\s+(?:the\s+)?(?:week|month|quarter|year|period))\b",
+    r"\b(?P<w>q[1-4]|p(?:1[0-3]|[1-9])|fy\s*'?\d{2,4}|ww\s*\d{1,2}|(?:week|wk|period|month|quarter|qtr)\s*#?\s*\d{1,2}"
+    r"|(?:week|wk|period|quarter)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen))\b",
     rf"\b(?:last|previous|prior|past|next|yesterday['’]?s?)\s+(?:{NUMBER_WORD}\s+)?(?P<w>shifts?)\b",   # the shifts before the page's
     rf"(?P<w>{WEEKDAYS})",
     r"\b(?P<w>(?:jan|feb|apr|jun|jul|aug|sept?|oct|nov|dec)\.?)(?!\w)",   # a short month ("mar" and "may" are words)
@@ -147,14 +169,16 @@ DATE_LIKE = (
     rf"(?:-(?:\d{{4}}|\d{{2}}))?)\b{HEADS}",
     # an ordinal day heading its phrase: "the 8th", "the eighth", "the 8th and 9th", never ordinals before a noun ("the 2nd shift",
     # "the 2nd and 3rd shift", "the first reason")
-    rf"\bthe\s+(?P<w>{DAY_ORDINAL})(?:\s*(?:,|and|or|&)\s*(?:the\s+)?{DAY_ORDINAL})*"
+    rf"\bthe\s+(?P<w>{DAY_ORDINAL})(?:\s*(?:,|and|or|&)\s*(?:the\s+)?{DAY_ORDINAL})*+"
     rf"(?:(?!\s+of\b){HEADS}|(?=\s+of\s+(?:the\s+|this\s+|last\s+|next\s+|previous\s+)?(?:month|week|year|period|quarter|{agent.MONTH_WORDS[1:-1]})\b))",
+    rf"\b(?P<w>{DAY_ORDINAL})\s+of\s+(?:the\s+|this\s+|last\s+|next\s+|previous\s+)?(?:month|period|quarter)\b",   # "first of the month"
 )
 # a word that takes a part of a window, an offset from it or its extent, right before the placed words: the window is not the
 # placed one ("the end of last month", "early last week", "the first 3 days of last week", "the day before yesterday", "since June")
 PART_BEFORE = (rf"(?:\b(?:since|from|until|till|through|thru|before|after|between|starting|beginning|ending|as\s+of|up\s+to|prior\s+to)\s+"
                rf"|\b(?:end|start|beginning|middle|mid|half|rest|part|remainder|bulk|early|late)(?:\s+of)?[\s-]+"
-               rf"|\b(?:first|last|final|second)\s+(?:{NUMBER_WORD}\s+)?(?:{CALENDAR_UNITS}|{CLOCK_UNITS}|shifts?)\s+of\s+)"
+               rf"|\b(?:first|last|final|second|opening|closing)\s+(?:{NUMBER_WORD}\s+)?(?:{CALENDAR_UNITS}|{CLOCK_UNITS}|shifts?)\s+of\s+"
+               rf"|\b(?:week|wk|day)\s+(?:one|two|three|four|five|\d{{1,2}})\s+of\s+)"
                rf"(?:(?:the|this|last|previous|prior|past|current|in|on|of|during)\s+)*$")
 
 
@@ -164,8 +188,9 @@ def date_spans(lower):
     spans = []
     for pattern in DATE_LIKE:
         for m in re.finditer(pattern, lower):
-            if 'w' in m.re.groupindex:
-                start, end = m.span('w')
+            group = next((g for g in ('w', 'w2') if g in m.re.groupindex and m.group(g)), None)
+            if group:
+                start, end = m.span(group)
             else:   # a month in a date context: the month's name is the word
                 start, end = next(((m.start(i), m.end(i)) for i in range(1, m.re.groups + 1) if m.group(i)), m.span())
             spans.append((start, end, m[0].strip()))

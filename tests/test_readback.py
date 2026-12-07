@@ -928,17 +928,21 @@ def test_round2_fix_4_a_share_or_an_event_is_no_window(store, question):
 
 
 # The rule behind item 4, over phrasings no test lists: word classes, combined. A determiner of time takes any unit; a bare "the"
-# takes one unit heading its phrase (a plural after it is a set the question ranks: "the days with the most stops").
-DETERMINERS = ('this', 'that', 'last', 'past', 'previous', 'prior', 'next', 'the last', 'the past', 'over the last two', 'in the last two',
+# takes one unit heading its phrase (a plural after it is a set the question ranks: "the days with the most stops"), and "this" or
+# "that" one unit.
+DETERMINERS = ('last', 'past', 'previous', 'prior', 'next', 'the last', 'the past', 'over the last two', 'in the last two',
                'the past three', 'several', 'the past couple', 'these')
-BARE = ('the', 'over the', 'during the', 'the whole', 'the shutdown', 'the holiday')
+BARE = ('the', 'over the', 'during the', 'the whole', 'the shutdown', 'the holiday', 'this', 'that', 'this whole', 'this shutdown')
 UNITS = ('day', 'days', 'night', 'morning', 'weekend', 'week', 'weeks', 'fortnight', 'month', 'months', 'quarter', 'year', 'period')
 SINGULAR = tuple(u for u in UNITS if not u.endswith('s'))
 DATE_WORDS = ('monday', 'on tues', 'friday', 'yesterday', 'today', 'tonight', 'three weeks ago', '2 months back', 'q3', 'p9', 'ytd', 'mtd',
               'week to date', 'period-to-date', 'month-to-date', 'week 37', 'wk 37', 'ww37', 'fy26', 'in 2025', 'on 2026-09-08', 'on 9/8',
               'on 9-8', 'on the 8th', 'on the eighth', 'on the 8th and 9th', 'on the 8th at the stacker', 'the 3rd of may', 'in june',
               'august', 'in sept', 'aug', 'sept 8', '8 sep', 'mid september', 'the end of august', 'in may', 'for march', 'at month end',
-              'at the end of the month', 'this summer', 'in the fall', 'the last 24 hours', 'last shift', 'the last 3 shifts')
+              'at the end of the month', 'this summer', 'in the fall', 'the last 24 hours', 'last shift', 'the last 3 shifts',
+              # the reviewer's re-check of a03e951
+              'the first half of the year', 'h1', 'over the winter', 'over the holidays', 'christmas week', 'the shift before last',
+              'first of the month', 'these two weeks', 'this week')
 NOT_DATES = ('by day', 'per week', 'by month', 'each day', 'which day', 'what week', 'how many production days', 'on the day shift',
              'the night shift', 'a quarter of the stops', 'three quarters of the minutes', 'one quarter of the downtime', 'since the knife change',
              'until the splice', 'top 5', 'the top 10', 'the 2nd shift', 'may the 3rd shift', '5 stops', '2/3 of the minutes', 'the hours lost',
@@ -949,7 +953,10 @@ NOT_DATES = ('by day', 'per week', 'by month', 'each day', 'which day', 'what we
              'on the evening crew', 'on the day crew', 'on the 2nd and 3rd shift', 'on the first or second shift', 'the first of the reasons',
              'with stops of 5-10 minutes', 'for 2-3 minutes', 'for the time the roll sat at the splicer', 'for the rest of the day',
              'by the time of the day', 'on the same day as a splice', 'over 1/2 inch of trim', 'when speeds fall at the splicer',
-             'for the spring at the splicer')
+             'for the spring at the splicer',
+             # the reviewer's re-check of a03e951: ordinals in a comma list, a plain determiner, a pronoun, a quarter ranked, an idiom
+             'on the 2nd, 3rd shift', 'for those night crews', 'for the stops that took two days', 'the quarter with the most downtime',
+             'at the end of the day')
 
 
 @pytest.mark.parametrize('words', [f'{d} {u}' for d in DETERMINERS for u in UNITS] + [f'{b} {u}' for b in BARE for u in SINGULAR]
@@ -974,6 +981,13 @@ def test_round2_fix_4_a_word_that_is_no_window_never_unplaces_a_window_said(word
     from datetime import date
     question = f'top stacker downtime reasons {words} last week'
     assert readback.window_named(question, PAGE.production_day, semantic.model()) == (date(2026, 9, 7), date(2026, 9, 11)), question
+
+
+@pytest.mark.parametrize('question', ["top stacker reasons in this month's first week", "top stacker reasons in last week's first two days",
+                                      'top stacker reasons in week one of this month', 'top stacker reasons in the opening days of this month',
+                                      'top stacker reasons in may, mostly the 2nd half'])
+def test_round2_fix_4_a_part_said_after_a_placed_window_is_never_the_whole_window(question):
+    assert readback.window_named(question, PAGE.production_day, semantic.model()) is None, question
 
 
 @pytest.mark.parametrize('part', ['at the end of', 'early', 'mid', 'late', 'the first half of', 'the start of', 'the middle of',
