@@ -30030,6 +30030,248 @@
      "^Downtime \\(operator and maintenance\\) this week: \\*\\*2\\.90%\\*\\* of scheduled minutes"
     ]
    }
+  },
+  {
+   "id": "pm166-ranked-shifts-on-operator-and-maintenance-pct-keep-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "which shift had the most operator and maintenance downtime % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1a: a ranking said before 'operator and maintenance downtime %' ranks the combined measure against its 5% band, as main (fd3942a) answers it. At c984d45 the two kinds were split under the ranking, so it ranked shift (or crew) x kind and led with one kind of one shift, leaving planned and external out. The two kinds are compared only when nothing splits or ranks the percent.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=shift&rank=most",
+    "status": "complete",
+    "sections_match": [
+     "^Shift 2 had the highest downtime this week: \\*\\*3\\.32%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-ranked-crews-on-operator-and-maintenance-pct-keep-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "which crew had the most operator and maintenance downtime % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1a: a ranking said before 'operator and maintenance downtime %' ranks the combined measure against its 5% band, as main (fd3942a) answers it. At c984d45 the two kinds were split under the ranking, so it ranked shift (or crew) x kind and led with one kind of one shift, leaving planned and external out. The two kinds are compared only when nothing splits or ranks the percent.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=crew&rank=most",
+    "status": "complete",
+    "sections_match": [
+     "^Crew B had the highest downtime this week: \\*\\*3\\.32%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-least-shift-on-operator-and-maintenance-pct-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "which shift had the least operator and maintenance downtime % this month",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1a: a ranking said before 'operator and maintenance downtime %' ranks the combined measure against its 5% band, as main (fd3942a) answers it. At c984d45 the two kinds were split under the ranking, so it ranked shift (or crew) x kind and led with one kind of one shift, leaving planned and external out. The two kinds are compared only when nothing splits or ranks the percent.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=month&by=shift&rank=least",
+    "status": "complete",
+    "sections_match": [
+     "^Shift 3 had the lowest downtime this month: \\*\\*3\\.16%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-rank-the-shifts-on-operator-and-maintenance-pct-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "rank the shifts on operator and maintenance downtime % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1a: a ranking said before 'operator and maintenance downtime %' ranks the combined measure against its 5% band, as main (fd3942a) answers it. At c984d45 the two kinds were split under the ranking, so it ranked shift (or crew) x kind and led with one kind of one shift, leaving planned and external out. The two kinds are compared only when nothing splits or ranks the percent.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=shift&rank=most",
+    "status": "complete",
+    "sections_match": [
+     "^Shift 2 had the highest downtime this week: \\*\\*3\\.32%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-shift-with-the-most-operator-and-maintenance-pct-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "shift with the most operator and maintenance downtime % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1a: a ranking said before 'operator and maintenance downtime %' ranks the combined measure against its 5% band, as main (fd3942a) answers it. At c984d45 the two kinds were split under the ranking, so it ranked shift (or crew) x kind and led with one kind of one shift, leaving planned and external out. The two kinds are compared only when nothing splits or ranks the percent.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=shift&rank=most",
+    "status": "complete",
+    "sections_match": [
+     "^Shift 2 had the highest downtime this week: \\*\\*3\\.32%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-daily-operator-and-maintenance-pct-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "daily operator and maintenance downtime % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1b: per day ('daily', 'a day') splits the combined measure by day, as main answers it (2.90% for the week). At c984d45 'per day' was read before the split's guard looked, so the % was every kind's (4.93%, planned and external included) by day and kind.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=day",
+    "status": "complete",
+    "sections_match": [
+     "^Downtime \\(operator and maintenance\\) this week: \\*\\*2\\.90%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-operator-and-maintenance-pct-a-day-keeps-the-combined-measure",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "operator and maintenance downtime % a day this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1b: per day ('daily', 'a day') splits the combined measure by day, as main answers it (2.90% for the week). At c984d45 'per day' was read before the split's guard looked, so the % was every kind's (4.93%, planned and external included) by day and kind.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=op_maint_pct&window=week&by=day",
+    "status": "complete",
+    "sections_match": [
+     "^Downtime \\(operator and maintenance\\) this week: \\*\\*2\\.90%\\*\\* of scheduled minutes · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-maintenance-and-pm-pct-is-maintenance-plus-pm",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "maintenance and pm % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1c: 'maintenance and pm %' is the Maintenance + PM measure (2.83% this week), as main answers it. At c984d45 the split read any two values of one dimension joined by 'and', so maintenance and PM were split and the question fell to the catch-all refusal; the split is for the operator and maintenance pair only.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=maintenance_pm_pct&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^Maintenance \\+ PM downtime this week: \\*\\*2\\.83%\\*\\* of scheduled minutes"
+    ]
+   }
+  },
+  {
+   "id": "pm166-maintenance-and-planned-maintenance-pct-is-maintenance-plus-pm",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "maintenance and planned maintenance % this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 1c: 'maintenance and pm %' is the Maintenance + PM measure (2.83% this week), as main answers it. At c984d45 the split read any two values of one dimension joined by 'and', so maintenance and PM were split and the question fell to the catch-all refusal; the split is for the operator and maintenance pair only.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=semantic&m=maintenance_pm_pct&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^Maintenance \\+ PM downtime this week: \\*\\*2\\.83%\\*\\* of scheduled minutes"
+    ]
+   }
+  },
+  {
+   "id": "pm166-how-much-time-on-a-grade-this-week-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "how much time on 200-C this week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2: 'how much time' asks a duration, which no grade's record holds, so it is refused as main (fd3942a) refuses it. At c984d45 'how much' of a grade read as its MSF even with the duration asked, and answered the grade's volume.",
+   "expect": {
+    "raises": "Stops, downtime, order changes and sheets are recorded by shift, reason, place and knife, not by grade"
+   }
+  },
+  {
+   "id": "pm166-how-much-time-on-a-grade-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "how much time on 275-BC",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2: 'how much time' asks a duration, which no grade's record holds, so it is refused as main (fd3942a) refuses it. At c984d45 'how much' of a grade read as its MSF even with the duration asked, and answered the grade's volume.",
+   "expect": {
+    "raises": "Stops, downtime, order changes and sheets are recorded by shift, reason, place and knife, not by grade"
+   }
+  },
+  {
+   "id": "pm166-previous-shift-refusal-says-what-is-true",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "Show downtime by reason for the previous shift",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 3: the refusal says what is true. The records do date each shift by its start (docs/RECORDS.md: shift 1 at 07:00, 2 at 15:00, 3 at 23:00); the router does not map a shift's name or turn to its number. It names no one shift for 'the previous shift': with shift 2 selected the previous shift is shift 1, and whether 'night shift' is shift 3 is the owner's call. At c984d45 it said the records 'name none by its hours' and suggested 'shift 3'.",
+   "expect": {
+    "raises": "'previous shift' names a shift the router does not read: it does not map a shift's name or turn to its number\\. The shifts are numbered 1, 2 and 3 and start at 07:00, 15:00 and 23:00: name the shift by its number \\('shift 1', 'shift 2' or 'shift 3'\\) or set the shift control\\."
+   }
+  },
+  {
+   "id": "pm166-night-shift-refusal-says-what-is-true",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "is night shift the problem",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 3: the refusal says what is true. The records do date each shift by its start (docs/RECORDS.md: shift 1 at 07:00, 2 at 15:00, 3 at 23:00); the router does not map a shift's name or turn to its number. It names no one shift for 'night shift': with shift 2 selected the previous shift is shift 1, and whether 'night shift' is shift 3 is the owner's call. At c984d45 it said the records 'name none by its hours' and suggested 'shift 3'.",
+   "expect": {
+    "raises": "'night shift' names a shift the router does not read: it does not map a shift's name or turn to its number\\. The shifts are numbered 1, 2 and 3 and start at 07:00, 15:00 and 23:00: name the shift by its number \\('shift 1', 'shift 2' or 'shift 3'\\) or set the shift control\\."
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-started-the-week-is-the-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we started the week",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: 'since we started the week' starts at the week's own start, so it is the week, as main (fd3942a) answers it. At c984d45 it was refused as 'an event the records do not date', suggesting this month.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*2\\.90%\\*\\* of scheduled minutes in maintenance and operator downtime · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-started-the-month-is-the-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we started the month",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: 'since we started the month' starts at the month's own start, so it is the month, as main (fd3942a) answers it. At c984d45 it was refused as 'an event the records do not date', suggesting this month.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*3\\.24%\\*\\* of scheduled minutes in maintenance and operator downtime · on target \\(5% or under\\)"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-the-middle-of-the-month-is-a-span-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since the middle of the month",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: a date after 'since' is a span the router does not cut, never an event: refused saying so, with the question over the window it names. At c984d45 it was refused as 'an event the records do not date'; main dropped the words.",
+   "expect": {
+    "raises": "'since the middle of the month' asks for a span up to now, which the router does not cut: the windows are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\. Ask 'downtime this month', or choose a day with the day control\\."
+   }
+  },
+  {
+   "id": "pm166-stops-since-the-fourteenth-is-a-span-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "stops since the fourteenth",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: a date after 'since' is a span the router does not cut, never an event: refused saying so, with the question over the window it names. At c984d45 it was refused as 'an event the records do not date'; main dropped the words.",
+   "expect": {
+    "raises": "'since the fourteenth' asks for a span up to now, which the router does not cut: the windows are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\. Ask 'stops this month', or choose a day with the day control\\."
+   }
+  },
+  {
+   "id": "pm166-speed-since-the-second-week-of-the-month-is-a-span-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "speed since the second week of the month",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: a date after 'since' is a span the router does not cut, never an event: refused saying so, with the question over the window it names. At c984d45 it was refused as 'an event the records do not date'; main dropped the words.",
+   "expect": {
+    "raises": "'since the second week of the month' asks for a span up to now, which the router does not cut: the windows are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\. Ask 'speed this month', or choose a day with the day control\\."
+   }
   }
  ]
 }
