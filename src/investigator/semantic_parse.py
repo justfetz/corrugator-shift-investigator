@@ -249,6 +249,7 @@ class Reading:
     store: object = field(default=None, repr=False, compare=False)
     dropped: list = field(default_factory=list, repr=False, compare=False)   # the questions it could have offered that were not answered as offered
     compared: set = field(default_factory=set, repr=False, compare=False)    # the dimension of a value said after "than": compared, no filter
+    pair_said: bool = field(default=False, repr=False, compare=False)        # "operator and maintenance downtime %" read whole (_read_once)
 
     @property
     def complete(self):
@@ -386,8 +387,21 @@ class Item:
     said: list = field(default_factory=list)   # the measure entries of a phrase read as a value here ("shear", "order changes")
 
 
-def _items(text, vocab):
-    """The question's tokens as items, longest vocabulary phrase first; `|` separates spans already read."""
+OP_MAINT = {('kind', 'Operator'), ('kind', 'Maintenance')}
+
+
+def _op_maint_pair(span, vocab):
+    """True when the span's "and" joins the Operator and the Maintenance kinds ("operator and maintenance downtime"), and only those:
+    "maintenance and pm" is the Maintenance + PM measure (the coordinator's review of c984d45, fix 1c)."""
+    j = span.index('and', 1)
+    sides = [{(e[1], e[2]) for e in vocab.get((span[k],), []) if e[0] == 'value'} for k in (j - 1, j + 1)]
+    return any({one, other} == OP_MAINT for one in sides[0] for other in sides[1])
+
+
+def _items(text, vocab, split=None):
+    """The question's tokens as items, longest vocabulary phrase first; `|` separates spans already read. `split`, a list, collects
+    the operator-and-maintenance phrase said with its percent; True reads that phrase word by word (_read_once decides, after the
+    reading)."""
     tokens = tokens_of(text)
     out, i = [], 0
     while i < len(tokens):
@@ -402,6 +416,24 @@ def _items(text, vocab):
             if span in UNITS and n > 1:
                 found = Item('unit', ' '.join(span), i, value=UNITS[span])
                 break
+            subject = out[-2] if len(out) > 1 and out[-1].words in ('that', 'which', 'who') else out[-1] if out else None
+            if span == ('runs',) and subject is not None and subject.kind == 'vocab' and any(e[0] == 'dimension' for e in subject.entries or []):
+                # "which crew runs fastest", "the grade that runs slowest": after a dimension, "runs" is what it does, the verb, never the
+                # paper-run dimension (issue #166, row 107: crew and paper run were split together, led by one run's speed); after a value
+                # it is the noun, the value's paper runs ("which 275-BC runs had the most stops", "Crew B runs")
+                found = Item('filler', 'runs', i)
+                break
+            if span in vocab and 'and' in span[1:-1] and i + n < len(tokens) and tokens[i + n] in ('%', 'percent', 'pct') \
+                    and _op_maint_pair(span, vocab):
+                # "operator and maintenance downtime %": the two kinds joined in the combined measure's label, with the percent asked,
+                # are each kind's own % against its own band, never the combined measure (issue #166, row 18, batch 1 case 1, approved by
+                # the owner on 2026-11-14; comment 6886610714: a question that names a kind leads with that kind): read word by word, as
+                # "maintenance and operator downtime %" is. Only when the reading of the combined measure has no split, no ranking and
+                # no per day (_read_once): "% by shift", "which shift had the most ... %" and "daily ... %" keep the combined measure
+                if split is True:
+                    continue
+                if isinstance(split, list):
+                    split.append(' '.join(span))
             if span in vocab:
                 found = Item('vocab', ' '.join(span), i, entries=list(vocab[span]))
                 break
@@ -633,10 +665,23 @@ def read(text, context, store=None, mdl=None, strict=False):
 
 
 def _read_once(text, context, store, mdl, strict):
+    reading = _reading(text, context, store, mdl, strict)
+    q = reading.query
+    if reading.pair_said and reading.complete and q.measure == 'op_maint_pct' and not q.group_by and reading.rank is None:
+        # "operator and maintenance downtime % this week", read as the combined percent with no split, no ranking and no per day: each
+        # kind's own % against its own band (_items; issue #166, row 18), decided after the reading so a ranking said first ("which shift
+        # had the most ...") or a per day ("daily ...") keeps the combined measure (the coordinator's review of c984d45, fix 1)
+        split = _reading(text, context, store, mdl, strict, split=True)
+        if split.complete:
+            return split
+    return reading
+
+
+def _reading(text, context, store, mdl, strict, split=False):
     reading = Reading(question=text, context=context, store=store)
     try:
         try:
-            _read(reading, text, context, store, mdl or semantic.model())
+            _read(reading, text, context, store, mdl or semantic.model(), split)
         except Refused as exc:
             reading.query = None
             reading.refusal, reading.suggestions = _offer(reading, exc.text, exc.suggestions)
@@ -654,7 +699,7 @@ def _default_store():
     return default_store()
 
 
-def _read(reading, text, context, store, mdl):
+def _read(reading, text, context, store, mdl, split=False):
     lower = agent.correct_typos(text.lower())   # the words said short read as the words they shorten ("last wk", "in Sept", "PTD")
     try:
         # a year beside a month's name is that month ("September 2026"), or refused naming the pair when it is another year's (the
@@ -941,7 +986,9 @@ def _read(reading, text, context, store, mdl):
     lower, connectors = _consume(CONNECTOR, lower, used, 'reason cue')
     # ---- the words, longest vocabulary phrase first
     vocab = vocabulary(store, mdl)
-    items = _items(lower, vocab)
+    pair = []   # the operator-and-maintenance phrase said with its percent: _read_once decides whether it is split
+    items = _items(lower, vocab, True if split else pair)
+    reading.pair_said = bool(pair) and not per_day and not top
     if compared_to:
         # "compare 32-C to 26-C", "compare the stacker to the splicer": a "to" between two values of one dimension, with a comparison
         # said, joins them as "and" does. "To" is not a function word (issue #153: "to go", "have to run"); anywhere else it is unread
@@ -2163,6 +2210,13 @@ def _assign(reading, items, mdl, store, a, context):
                        for m in (('reject_sqft', 'reject_sheets') if rejected else ('downtime_minutes', 'reject_sqft', 'trim_sqft'))])
     # a duration asked ("took the most minutes", "the most time"): the suggestions offer the model's minutes, never stops or setups
     timed = 'min' in units or a['ask_unit'] == 'min' or any(w in TIME_WORDS for w in leftover)
+    if measure is None and values and not group_by and not leftover and not units and not timed \
+            and re.search(r"\bhow\s+much\b", reading.question, re.I) \
+            and {it.value[0] for _, it in values if isinstance(it.value, tuple)} == {'grade'} and all(isinstance(it.value, tuple) for _, it in values):
+        # "how much 200-C did we run in sept": how much of a board grade is the volume of it that ran, in MSF (issue #166, row 50: the
+        # grade totals answered every grade, 200-C dropped). A duration asked ("how much time on 200-C") is no volume: refused as main
+        # refuses it, by grade no stop is recorded (the coordinator's review of c984d45, fix 2)
+        measure = 'msf'
     if measure is None:
         raise Refused('The question names no measure the semantic model holds',
                       _suggest(mdl, reading, None, group_by[0] if group_by else None, rank or speed_rank,
