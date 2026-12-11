@@ -30172,9 +30172,9 @@
    "mode": "offline",
    "reviewed_by": "owner-pending",
    "question": "how much time on 200-C this week",
-   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2: 'how much time' asks a duration, which no grade's record holds, so it is refused as main (fd3942a) refuses it. At c984d45 'how much' of a grade read as its MSF even with the duration asked, and answered the grade's volume.",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2, and of 351f95c (comment 7624539176), fix 3: 'how much time' on a grade does not say which time, so it is refused saying so, with the grade's running minutes, its downtime and its MSF offered over the window it names; each offer answers. At c984d45 'how much' of a grade read as its MSF even with the duration asked; at 351f95c it got main's (fd3942a) refusal, which says downtime is not recorded by grade, while a stop carries its setup and the router answers 'how much downtime on 200-C this week' (26.77 min).",
    "expect": {
-    "raises": "Stops, downtime, order changes and sheets are recorded by shift, reason, place and knife, not by grade"
+    "raises": "'how much time' on 200-C does not say which time: a grade's running minutes and its downtime are two measures\\. Ask 'how much run time on 200-C this week', 'how much downtime on 200-C this week', or 'how much 200-C this week' for its MSF\\."
    }
   },
   {
@@ -30183,9 +30183,9 @@
    "mode": "offline",
    "reviewed_by": "owner-pending",
    "question": "how much time on 275-BC",
-   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2: 'how much time' asks a duration, which no grade's record holds, so it is refused as main (fd3942a) refuses it. At c984d45 'how much' of a grade read as its MSF even with the duration asked, and answered the grade's volume.",
+   "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 2, and of 351f95c (comment 7624539176), fix 3: 'how much time' on a grade does not say which time, so it is refused saying so, with the grade's running minutes, its downtime and its MSF offered over the window it names; each offer answers. At c984d45 'how much' of a grade read as its MSF even with the duration asked; at 351f95c it got main's (fd3942a) refusal, which says downtime is not recorded by grade, while a stop carries its setup and the router answers 'how much downtime on 200-C this week' (26.77 min).",
    "expect": {
-    "raises": "Stops, downtime, order changes and sheets are recorded by shift, reason, place and knife, not by grade"
+    "raises": "'how much time' on 275-BC does not say which time: a grade's running minutes and its downtime are two measures\\. Ask 'how much run time on 275-BC', 'how much downtime on 275-BC', or 'how much 275-BC' for its MSF\\."
    }
   },
   {
@@ -30271,6 +30271,186 @@
    "note": "Issue #166, the coordinator's review of c984d45 (comment 7499420780), fix 4: a date after 'since' is a span the router does not cut, never an event: refused saying so, with the question over the window it names. At c984d45 it was refused as 'an event the records do not date'; main dropped the words.",
    "expect": {
     "raises": "'since the second week of the month' asks for a span up to now, which the router does not cut: the windows are the production day, the Mon-Fri week, the calendar month, the 4-4-5 period and the year to date\\. Ask 'speed this month', or choose a day with the day control\\."
+   }
+  },
+  {
+   "id": "pm166-downtime-since-the-third-shift-came-in-is-shift-3",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since the third shift came in",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. As main (fd3942a) answers it: shift 3's downtime, 1.39%. At 351f95c it was refused as 'a span up to now, which the router does not cut', offering 'downtime', which answers the selected shift 2.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/3?measure=downtime",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*1\\.39%\\*\\* of the shift in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-speed-since-the-second-shift-came-on-is-shift-2",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "speed since the second shift came on",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. As main (fd3942a) answers it: shift 2's speed, 657.6 ft/min. At 351f95c it was refused as 'a span up to now, which the router does not cut', offering the broken 'speed on'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=fpm",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*657\\.6 ft/min\\*\\* including downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-stops-since-the-third-shift-is-shift-3",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "stops since the third shift",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. Pinned on the shift's address, no headline: that 'stops' on one shift answers the shift's downtime % is main's, in #196. As main (fd3942a) answers it: shift 3. At 351f95c it was refused as 'a span up to now, which the router does not cut', offering 'stops', which answers the selected shift 2.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/3?measure=downtime",
+    "status": "complete",
+    "shifts": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-the-second-shift-started-is-shift-2",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since the second shift started",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. As main (fd3942a) answers it: shift 2's downtime, 3.95%. At 351f95c it was refused as 'a span up to now, which the router does not cut'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=downtime",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*3\\.95%\\*\\* of the shift in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-speed-since-our-third-shift-came-on-is-shift-3",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "speed since our third shift came on",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. A phrasing found in this round. As main (fd3942a) answers it: shift 3's speed, 497.0 ft/min. At 351f95c it was refused as 'a span up to now, which the router does not cut', offering the broken 'speed on'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/3?measure=fpm",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*497\\.0 ft/min\\*\\* including downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-the-third-shift-this-week-is-shift-3-this-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since the third shift this week",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 1: an ordinal before 'shift' after 'since' names that shift, which the router reads, as it reads 'the third shift' anywhere else. A phrasing found in this round. As main (fd3942a) answers it: shift 3 over the week, 2.63%. At 351f95c it was refused as 'a span up to now, which the router does not cut', offering 'downtime this week', which drops shift 3.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/3?measure=review&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*2\\.63%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-started-the-current-month-is-the-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we started the current month",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. As main (fd3942a) answers it: the month's review, 3.24%. At 351f95c it was refused as 'a span up to now, which the router does not cut'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*3\\.24%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-started-the-new-week-is-the-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we started the new week",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. As main (fd3942a) answers it: the week's review, 2.90%. At 351f95c it was refused as 'a span up to now, which the router does not cut'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*2\\.90%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-got-started-this-week-is-the-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we got started this week",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. As main (fd3942a) answers it: the week's review, 2.90%. At 351f95c it was refused as 'an event the records do not date'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*2\\.90%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-downtime-since-we-started-up-this-week-is-the-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "downtime since we started up this week",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. A phrasing found in this round. As main (fd3942a) answers it: the week's review, 2.90%. At 351f95c it was refused as 'an event the records do not date'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=week",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*2\\.90%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-since-we-started-the-new-month-how-much-downtime-is-the-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "since we started the new month how much downtime",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. A phrasing found in this round: the clause runs on past the grain. As main (fd3942a) answers it: the month's review, 3.24%. At 351f95c it was refused as 'a span up to now, which the router does not cut'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=review&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*3\\.24%\\*\\* of scheduled minutes in maintenance and operator downtime"
+    ]
+   }
+  },
+  {
+   "id": "pm166-speed-since-we-started-the-current-month-is-the-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "speed since we started the current month",
+   "note": "Issue #166, the coordinator's review of 351f95c (comment 7624539176), fix 2: the window's own start, with any words between 'since we (got) started' and the grain, or with the window named after the clause, is that window. A phrasing found in this round, on another measure. As main (fd3942a) answers it: the month's speed, 629.1 ft/min. At 351f95c it was refused as 'a span up to now, which the router does not cut'.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=fpm&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*629\\.1 ft/min\\*\\* without stops"
+    ]
    }
   }
  ]
