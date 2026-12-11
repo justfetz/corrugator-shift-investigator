@@ -540,6 +540,82 @@ def test_runs_after_a_value_is_that_values_paper_runs_and_after_a_dimension_the_
         assert step["tool"] == "semantic_query" and step["arguments"]["group_by"] == group_by and step["arguments"]["filters"] == filters, text
 
 
+SHIFT_NAME_REFUSAL = ("'{words}' names a shift the router does not read: it does not map a shift's name or turn to its number. The shifts "
+                      "are numbered 1, 2 and 3 and start at 07:00, 15:00 and 23:00: name the shift by its number ('shift 1', 'shift 2' or "
+                      "'shift 3') or set the shift control.")
+
+
+@pytest.mark.parametrize("question, words", [("is night shift the problem", "night shift"), ("speed to target last shift", "last shift"),
+                                             ("Show downtime by reason for the previous shift", "previous shift"),
+                                             ("operators run faster on day shift", "day shift")])
+def test_a_shift_named_by_its_turn_is_refused_saying_what_is_true(question, words):
+    """Issue #166, the coordinator's review of c984d45, fix 3: the refusal of a shift named by its turn or its hours says what is true.
+    The records date each shift by its start (the hours in the text are records.shift_window's), the router does not map the name to a
+    number, and no one shift is suggested: with shift 2 selected the previous shift is shift 1, and which shift 'night shift' is, is
+    the owner's to rule. The wording is pinned whole, under either scope."""
+    starts = [R.shift_window("20260914", n)[0].strftime("%H:%M") for n in (1, 2, 3)]
+    assert SHIFT_NAME_REFUSAL.count(f"start at {starts[0]}, {starts[1]} and {starts[2]}:") == 1
+    for scope in ("shift", "day"):
+        with pytest.raises(ValueError) as refused:
+            parse_request(question, Context(DAY, 2, scope=scope))
+        assert str(refused.value) == SHIFT_NAME_REFUSAL.format(words=words), (question, scope)
+        assert "name none" not in str(refused.value) and "('shift 3')" not in str(refused.value)
+
+
+SPAN_REFUSAL = ("'{words}' asks for a span up to now, which the router does not cut: the windows are the production day, the Mon-Fri week, "
+                "the calendar month, the 4-4-5 period and the year to date. Ask '{plain}', or choose a day with the day control.")
+EVENT_REFUSAL = "'{words}' starts a window at an event the records do not date: name the window ('{plain}') or set the day control."
+
+
+def routed(question):
+    """The question as the server reads it (question_scope, then parse_request) on shift 2 of the golden day: (request, context)."""
+    from investigator.agent import route
+    return route(question, Context(DAY, 2, scope="shift"), default_store().production_days)
+
+
+@pytest.mark.parametrize("question, words, plain", [
+    # a date or a time after "since": a span the router does not cut, offered over the window it names (fix 4), never an event
+    ("downtime since the middle of the month", "since the middle of the month", "downtime this month"),
+    ("stops since the fourteenth", "since the fourteenth", "stops this month"),
+    ("speed since the second week of the month", "since the second week of the month", "speed this month"),
+    ("speed since the middle of the week", "since the middle of the week", "speed this week"),
+    ("downtime since the middle of last month", "since the middle of last month", "downtime last month"),
+    ("downtime since the twenty-first of the month", "since the twenty-first of the month", "downtime this month"),
+    ("speed since the middle of the period", "since the middle of the period", "speed this period"),
+])
+def test_a_date_after_since_is_a_span_the_router_does_not_cut(question, words, plain):
+    """Issue #166, the coordinator's review of c984d45, fix 4: a date said after "since" was refused as an event the records do not
+    date. A clause is read for its words: a grain, a weekday or a month's name, "mid" or "middle", or an ordinal said as a day is a
+    date, refused as a span the router does not cut, with the question over the window the date sits in."""
+    with pytest.raises(ValueError) as refused:
+        routed(question)
+    assert str(refused.value) == SPAN_REFUSAL.format(words=words, plain=plain)
+
+
+@pytest.mark.parametrize("question, words, plain", [
+    ("slitter scorer stops since the rebuild", "since the rebuild", "slitter scorer stops this month"),
+    ("downtime since our last outage", "since our last outage", "downtime this month"),
+    ("stops since the second knife change", "since the second knife change", "stops this month"),
+    ("downtime since the rebuild this week", "since the rebuild", "downtime this week"),   # the window the question names is kept
+])
+def test_an_event_after_since_is_refused_as_one_keeping_the_window_named(question, words, plain):
+    """Issue #166, row 131, and fix 4: a clause with no date in it is an event the records do not date ("second" before a noun that is
+    no grain is no date); the question offered keeps a window the question names, else asks this month."""
+    with pytest.raises(ValueError) as refused:
+        routed(question)
+    assert str(refused.value) == EVENT_REFUSAL.format(words=words, plain=plain)
+
+
+def test_since_the_windows_own_start_is_that_window():
+    """Fix 4: "since we started the week" starts at the week's own start, so it is the week, as main answers it; likewise the month."""
+    from investigator.urls import canonical_url
+
+    def address(question):
+        return canonical_url(*routed(question))
+    assert address("downtime since we started the week") == address("downtime this week") == f"/corr/1/day/{DAY}?measure=review&window=week"
+    assert address("downtime since we began the month") == address("downtime this month") == f"/corr/1/day/{DAY}?measure=review&window=month"
+
+
 def test_shift_named_or_selected_scope_filters_the_period_tools():
     request = parse_request("how did shift 2 go compared with last week", Context(DAY, 1, scope="day"))
     [step] = request["plan"]

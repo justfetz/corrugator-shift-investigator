@@ -3585,7 +3585,7 @@
    "type": "routing",
    "mode": "offline",
    "question": "Show downtime for shift two",
-   "note": "Review of #111: a shift named in words ('shift two', 'the previous shift', 'night shift') is a shift the question asks about, so the all-shift default does not apply; the answer is the shift's, as it was.",
+   "note": "Review of #111: a shift named in words ('shift two') is a shift the question asks about, so the all-shift default does not apply; the answer is the shift's, as it was. A shift named by its turn or its hours ('the previous shift', 'night shift') is refused by name since issue #166 (the router does not map it to a number; pm166-previous-shift-refusal-says-what-is-true).",
    "expect": {
     "url": "/corr/1/day/2026-09-14/shift/2?measure=downtime",
     "status": "complete"
@@ -29905,7 +29905,7 @@
    "mode": "offline",
    "reviewed_by": "owner-pending",
    "question": "is night shift the problem",
-   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 100 (top 30). The records number the shifts and name none by its hours, so 'night shift' is refused by name, as the stops question refuses it; main answered shift 2, the selected one, without a word.",
+   "note": "Issue #166 (a plant manager's 151 questions), batch of the ten worst 'different question' misses (comment 7490510241): row 100 (top 30). The router does not map a shift's name or turn to its number (the records date each shift by its start: 07:00, 15:00, 23:00), so 'night shift' is refused by name, as the stops question refuses it; main answered shift 2, the selected one, without a word.",
    "expect": {
     "raises": "'night shift' names a shift the router does not read"
    }

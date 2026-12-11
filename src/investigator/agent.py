@@ -804,26 +804,88 @@ SHIFT_NAMED = (r"\b((on|for|by|in|during|from)\s+)?(the\s+)?(" + "|".join(f"(?:{
 UNREAD_SHIFT = (r"\bshifts?\s+(one|two|three|[abc])\b|\b(last|previous|prior|next|other|night|day|swing|graveyard|morning|afternoon|"
                 r"evening|late|early)\s+shifts?\b")
 SHIFT_TEXT = "'{words}' names a shift the router does not read: name it by its number ('{plain} on shift 1 this week') or set the shift control."
-# A shift named by its hours or its turn, on any route (issue #166, rows 5, 100 and 142: "speed to target last shift", "is night shift the
-# problem" answered shift 2, the selected one, without a word): the records number the shifts and name none of them so
+# A shift named by its turn or its hours, on any route (issue #166, rows 5, 100 and 142: "speed to target last shift", "is night shift the
+# problem" answered shift 2, the selected one, without a word): the router does not map a shift's name or turn to its number, so it is
+# refused by name. The records do date each shift by its start (shift 1 at 07:00, 2 at 15:00, 3 at 23:00: records.shift_window); which
+# number "the previous shift" or "night shift" is, is the owner's to rule, so the refusal names none of them
 SHIFT_NAME = (r"(?<!\bper\s)(?<!\bby\s)(?<!\beach\s)(?<!\bevery\s)(?<!\ba\s)\b(last|previous|prior|next|other|night|day|swing|graveyard|"
               r"morning|afternoon|evening|late|early)\s+shifts?\b(?!\s*(?:[1-3]|one|two|three)\b)")   # "stops per day shift 2": a rate
 # A window from an event ("since the rebuild", "since we changed the knife"): the records date no event, so no answer reads it (issue #166,
 # row 131: "slitter scorer stops since the rebuild" answered the day's downtime review, the place and the window dropped). A date after
-# "since" is a window ("since June", "since last week", "since the 8th"), never an event
+# "since" is a window ("since June", "since last week", "since the 8th"), never an event. The clause this matches is then read for what it
+# is (the coordinator's review of c984d45, fix 4): "since" said as "because", the window's own start, a date, or else an event
 SINCE_EVENT = (r"\bsince\s+(?:the|our|we|they|it)\s+(?:(?:last|previous|latest|recent)\s+(?!(?:week|month|year|period|quarter|day|shift|"
                r"night|weekend)s?\b))?(?!(?:start|beginning|end|first|last|previous|week|month|year|period|quarter|day|shift|\d)\b)[a-z][a-z/-]*"
                r"(?:\s+(?!(?:on|at|for|this|last|by|and|or|to)\b|in\b\s+\w)[a-z][a-z/-]*){0,5}")
 # ... "since" said as "because" ("since the stacker is down so much, what ..."): a verb of state in its clause, never a window
 SINCE_BECAUSE = r"\b(?:is|are|was|were|has|have|had|keeps|kept|seems|seem|isn't|aren't|wasn't|can't|won't)\b"
+# ... the window's own start said as an event ("since we started the week", "since we began the month"): that window, as main answers it
+SINCE_WINDOW_START = (r"\b(?:we|they|i)\s+(?:started|began|begun|kicked\s+off|opened)\s+(?:the|this|our)\s+(?:production\s+)?"
+                      r"(?:day|shift|week|month|(?:accounting\s+|fiscal\s+|4-4-5\s+)?period)\b")
+# ... a date or a time in the clause: a window's grain, a weekday or a month's name, "mid" or "middle", or an ordinal said as a day ("the
+# fourteenth", "the second week of the month", "the twenty-first of"): a span from a date to now, which the router does not cut, never an
+# event the records do not date ("since the middle of the month", "since the fourteenth")
+_SINCE_GRAIN = r"(?:production\s+)?(?:days?|shifts?|weeks?|weekends?|months?|quarters?|years?|(?:accounting\s+|fiscal\s+|4-4-5\s+)?periods?)"
+_ORDINAL_WORDS = (r"(?:(?:twenty|thirty)[\s-]+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
+                  r"thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)")
+SINCE_DATE = (rf"\b{_SINCE_GRAIN}\b|\b(?:today|tonight|yesterday|mid|middle|monday|tuesday|wednesday|thursday|friday|saturday|sunday|sept|"
+              + "|".join(m for m in MONTH_NAMES if m != 'may') + rf")\b|\b{_ORDINAL_WORDS}\b(?=\s*(?:$|of\b|{_SINCE_GRAIN}\b))")
 SINCE_EVENT_TEXT = "'{words}' starts a window at an event the records do not date: name the window ('{plain}') or set the day control."
+SINCE_SPAN_TEXT = "'{words}' asks for a span up to now, which the router does not cut: {windows}. Ask '{plain}', or choose a day with the day control."
 # Losses asked over the year to date (issue #166, row 114, batch 1 case 4: "top 5 losses ytd" was refused naming no measure): the money
 # levers are not priced over the year to date yet, so the losses are refused by name with questions that answer
 LOSSES_YTD_TEXT = ("Losses year to date are not ranked yet: the money levers, the losses ranked against each other, are priced over a "
                    "shift, a month or a 4-4-5 period, not the year to date, while one line's dollars are priced year to date. Ask "
                    "'where is the money this period' or 'what did downtime cost us ytd'.")
-SHIFT_NAME_TEXT = ("'{words}' names a shift the router does not read: the records number the shifts 1, 2 and 3 and name none by its hours or "
-                   "its turn. Name it by its number ('shift 3') or set the shift control.")
+SHIFT_NAME_TEXT = ("'{words}' names a shift the router does not read: it does not map a shift's name or turn to its number. The shifts are "
+                   "numbered 1, 2 and 3 and start at 07:00, 15:00 and 23:00: name the shift by its number ('shift 1', 'shift 2' or 'shift 3') "
+                   "or set the shift control.")
+
+
+def since_said(lower):
+    """What the "since" clause a question says is (the coordinator's review of c984d45, fix 4): None when it says none, says "since" as
+    "because" or names the window's own start ("since we started the week" is that week, as main answers it), else ('date', words) for
+    a date or a time (SINCE_DATE) or ('event', words). A clause cut at "of" keeps the window after it ("since the middle of last month")."""
+    event = re.search(SINCE_EVENT, lower)
+    if not event or re.search(SINCE_BECAUSE, event[0]) or re.search(SINCE_WINDOW_START, event[0]):
+        return None
+    words = event[0]
+    if words.endswith(' of'):
+        tail = re.match(r"\s+(?:(?:the|this|last|previous|prior)\s+)?" + _SINCE_GRAIN + r"\b", lower[event.end():])
+        words += tail[0] if tail else ''
+    return ('date' if re.search(SINCE_DATE, words) else 'event'), words
+
+
+def since_window(words):
+    """The window a date after "since" names, as words: the largest grain it says ("since the second week of the month": "this month";
+    "of last month": "last month"), a month by its name ("in september"), a year or a quarter the year to date, a weekday this week, a
+    day or a shift the selected day (""), and an ordinal day the month it is in ("since the fourteenth": "this month")."""
+    for grain, said in (('period', r"(?:accounting\s+|fiscal\s+|4-4-5\s+)?periods?"), ('month', r"months?"), ('week', r"weeks?|weekends?")):
+        m = re.search(rf"\b(?:(last|previous|prior)\s+)?(?:production\s+)?(?:{said})\b", words)
+        if m:
+            return ('last ' if m[1] else 'this ') + grain
+    month = re.search(r"\b(" + "|".join(m for m in MONTH_NAMES if m != 'may') + r"|sept)\b", words)
+    if month:
+        return 'in ' + ('september' if month[1] == 'sept' else month[1])
+    if re.search(r"\b(?:years?|quarters?)\b", words):
+        return 'year to date'
+    if re.search(r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", words):
+        return 'this week'
+    if re.search(r"\b(?:days?|shifts?|today|tonight|yesterday)\b", words):
+        return ''
+    return 'this month'
+
+
+def since_offer(text, words, window='this month'):
+    """The question a "since" refusal offers: the question without the words, keeping a window it names elsewhere ("downtime since the
+    rebuild this week": "downtime this week"), else over `window` (the coordinator's review of c984d45, fix 4)."""
+    from . import semantic_parse
+    lower = text.lower()
+    rest = re.sub(r"\s+", ' ', lower.replace(words, ' ')).strip(' ?.!,')
+    named = (any(re.search(p, rest) for p in WINDOW_WORDS) or any(re.search(p, rest) for _, p in RELATIVE_WINDOWS)
+             or re.search(r"\b(?:today|yesterday)\b", rest) or re.search(semantic_parse.ytd_pattern(), rest))
+    return rest if named else re.sub(r"\s+", ' ', lower.replace(words, f' {window} ')).strip(' ?.!,')
+
 
 SHIFTS_ALL = r"\b((across|on|for|over|in)\s+)?all\s+(the\s+|three\s+)*shifts\b|\bacross\s+(the\s+)?shifts\b|\bshifts\s+(together|combined)\b"
 # ... and the word that names the window compared ("more stops than last week", "131 versus the week before"; "this week to last week"
@@ -2293,8 +2355,9 @@ def question_scope(text, current, days, store=None):
 
 
 # A downtime question that says which shift or which day it means is asked of that scope, not the default (review of
-# #111): any shift it mentions ("this shift", "shift two", "night shift", "the previous shift") but all of them, and
-# the selected day named ("on Monday", "for this day", "the selected day"; an ISO date or "today" is OTHER_WINDOW).
+# #111): any shift it mentions ("this shift", "shift two") but all of them, and the selected day named ("on Monday", "for
+# this day", "the selected day"; an ISO date or "today" is OTHER_WINDOW). A shift named by its turn or its hours ("night
+# shift", "the previous shift") is refused by name in parse_request (SHIFT_NAME, issue #166), never answered as the selected one.
 OWN_SHIFT = r"\bshifts?\b"
 ALL_SHIFTS = r"\b(all|every|each|both|across)\s+(the\s+|three\s+)*shifts?\b|\bshifts?\s+(together|combined)\b"
 NAMED_DAY = (r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|"
@@ -2456,12 +2519,14 @@ def parse_request(text, current, store=None):
         said = re.search(SHIFT_NAME, read_shorthand(correct_typos(text.lower())))
         if said:   # answered as the selected shift otherwise: refused by name, never answered as another shift (issue #166)
             refused = ValueError(SHIFT_NAME_TEXT.format(words=said[0]))
-        event = re.search(SINCE_EVENT, text.lower())
-        if event and re.search(SINCE_BECAUSE, event[0]):
-            event = None   # "since" as "because": no window
-        if refused is None and event:   # answered over another window otherwise: refused by name (issue #166)
-            plain = re.sub(r"\s+", ' ', text.lower().replace(event[0], 'this month')).strip(' ?.!')
-            refused = ValueError(SINCE_EVENT_TEXT.format(words=event[0], plain=plain))
+        since = since_said(text.lower())
+        if refused is None and since and since[0] == 'date':
+            # a date or a time after "since" ("since the middle of the month", "since the fourteenth"): a span the router does not cut,
+            # never an event the records do not date, offered over the window it names (the coordinator's review of c984d45, fix 4)
+            refused = ValueError(SINCE_SPAN_TEXT.format(words=since[1], windows=semantic_parse.WINDOWS_READ,
+                                                        plain=since_offer(text, since[1], since_window(since[1]))))
+        elif refused is None and since:   # answered over another window otherwise: refused by name (issue #166)
+            refused = ValueError(SINCE_EVENT_TEXT.format(words=since[1], plain=since_offer(text, since[1])))
     if refused is not None:
         raise refused
     request['asked'] = asked_for(text)
