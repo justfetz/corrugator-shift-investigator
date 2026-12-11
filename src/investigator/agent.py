@@ -618,6 +618,15 @@ QUANTITY_ASKED = (r"\b(how many|number of|count of|how much|how long|total)\b|\b
 # downtime are recorded by shift, reason and place, order changes and sheets by setup and knife, none of them by grade.
 GRADE_QUANTITIES = ('setups', 'paper_changes', 'lineal_ft')
 GRADE_CODE = r"\b(\d{2,3})-?(c|bc|eb)\b"
+# "How much time on 200-C this week" does not say which time: the router answers a grade's running minutes ("how much run time on 200-C")
+# and its downtime ("how much downtime on 200-C"), so it is refused saying so with both and the grade's MSF, the grade and the window kept
+# (the coordinator's review of 351f95c, fix 3: main's refusal said downtime is not recorded by grade, while a stop carries its setup and
+# the setup its grade). Only this shape: any other words keep main's refusal
+GRADE_TIME = (r"^\s*how\s+much\s+time\s+(?:(?:did|do|have)\s+(?:we|you|they)\s+(?:spend|spent)\s+)?(?:on|for|with)\s+(?:grade\s+)?"
+              rf"{GRADE_CODE}(?P<window>(?:\s+(?:this|last|previous|prior)\s+(?:production\s+)?(?:day|week|month|period)|\s+yesterday|\s+today"
+              rf"|\s+in\s+(?:{'|'.join(m for m in MONTH_NAMES if m != 'may')}|sept))?)\s*[?.!]*\s*$")
+GRADE_TIME_TEXT = ("'how much time' on {grade} does not say which time: a grade's running minutes and its downtime are two measures. Ask "
+                   "'how much run time on {grade}{window}', 'how much downtime on {grade}{window}', or 'how much {grade}{window}' for its MSF.")
 LINE_COUNTS = ("Setups, paper changes, order changes and sheets are counted for the line, not by stop place or reason: a place "
                "or reason counts its stops or minutes ('how many stops at the stacker this week'). ")
 # "Compare shifts on downtime minutes" is each shift's total too (round 4 of the coordinator's review, item 5)
@@ -819,8 +828,19 @@ SINCE_EVENT = (r"\bsince\s+(?:the|our|we|they|it)\s+(?:(?:last|previous|latest|r
                r"(?:\s+(?!(?:on|at|for|this|last|by|and|or|to)\b|in\b\s+\w)[a-z][a-z/-]*){0,5}")
 # ... "since" said as "because" ("since the stacker is down so much, what ..."): a verb of state in its clause, never a window
 SINCE_BECAUSE = r"\b(?:is|are|was|were|has|have|had|keeps|kept|seems|seem|isn't|aren't|wasn't|can't|won't)\b"
-# ... the window's own start said as an event ("since we started the week", "since we began the month"): that window, as main answers it
-SINCE_WINDOW_START = (r"\b(?:we|they|i)\s+(?:started|began|begun|kicked\s+off|opened)\s+(?:the|this|our)\s+(?:production\s+)?"
+# ... a shift named by its order ("since the third shift came in", "since our second shift started"): that shift, which the router reads
+# as it reads "the third shift" anywhere, as main answers it (the coordinator's review of 351f95c, fix 1: it was refused as a span, offering
+# the question over the selected shift or a broken "speed on")
+SINCE_SHIFT = r"\b(?:first|second|third|1st|2nd|3rd)\s+shift\b"
+# ... the window's own start said as an event: "since we (got) started", "began", "kicked off", "opened" or "got going", then any words
+# before a grain ("since we started the week", "the current month", "the new week"), or no object and the window named right after the
+# clause ("since we got started this week", "since we started up, this month"): that window, as main answers it (fix 4 of the review of
+# c984d45 and fix 2 of 351f95c's). A date before the grain ("since we started the second week of the month") is a span, an object that
+# is no grain ("since we started the rebuild this week") an event, and a window gone by after the clause ("since we started last week")
+# a start the records do not date
+SINCE_START = r"^since\s+(?:we|they|i)\s+(?:got\s+)?(?:started|began|begun|kicked\s+off|opened|going)\b"
+SINCE_START_ALONE = r"^(?:\s+(?:up|back|again|running))*$"   # no object: the verb and its particles ("since we started up")
+SINCE_START_WINDOW = (r"^\s*,?\s*(?:(?:for|in|during|over)\s+)?(?:this|the|current|our)\s+(?:production\s+)?"
                       r"(?:day|shift|week|month|(?:accounting\s+|fiscal\s+|4-4-5\s+)?period)\b")
 # ... a date or a time in the clause: a window's grain, a weekday or a month's name, "mid" or "middle", or an ordinal said as a day ("the
 # fourteenth", "the second week of the month", "the twenty-first of"): a span from a date to now, which the router does not cut, never an
@@ -828,8 +848,10 @@ SINCE_WINDOW_START = (r"\b(?:we|they|i)\s+(?:started|began|begun|kicked\s+off|op
 _SINCE_GRAIN = r"(?:production\s+)?(?:days?|shifts?|weeks?|weekends?|months?|quarters?|years?|(?:accounting\s+|fiscal\s+|4-4-5\s+)?periods?)"
 _ORDINAL_WORDS = (r"(?:(?:twenty|thirty)[\s-]+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|"
                   r"thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)")
-SINCE_DATE = (rf"\b{_SINCE_GRAIN}\b|\b(?:today|tonight|yesterday|mid|middle|monday|tuesday|wednesday|thursday|friday|saturday|sunday|sept|"
-              + "|".join(m for m in MONTH_NAMES if m != 'may') + rf")\b|\b{_ORDINAL_WORDS}\b(?=\s*(?:$|of\b|{_SINCE_GRAIN}\b))")
+_SINCE_DAY = (r"\b(?:today|tonight|yesterday|mid|middle|monday|tuesday|wednesday|thursday|friday|saturday|sunday|sept|"
+              + "|".join(m for m in MONTH_NAMES if m != 'may') + r")\b")
+_SINCE_ORDINAL = rf"\b{_ORDINAL_WORDS}\b(?=\s*(?:$|of\b|{_SINCE_GRAIN}\b))"
+SINCE_DATE = rf"\b{_SINCE_GRAIN}\b|{_SINCE_DAY}|{_SINCE_ORDINAL}"
 SINCE_EVENT_TEXT = "'{words}' starts a window at an event the records do not date: name the window ('{plain}') or set the day control."
 SINCE_SPAN_TEXT = "'{words}' asks for a span up to now, which the router does not cut: {windows}. Ask '{plain}', or choose a day with the day control."
 # Losses asked over the year to date (issue #166, row 114, batch 1 case 4: "top 5 losses ytd" was refused naming no measure): the money
@@ -842,12 +864,27 @@ SHIFT_NAME_TEXT = ("'{words}' names a shift the router does not read: it does no
                    "or set the shift control.")
 
 
+def since_window_start(lower, event):
+    """True when the "since" clause `event` (a SINCE_EVENT match in `lower`) is a window's own start (SINCE_START): any words before its
+    first grain with no date among them ("since we started the current month", "the new week"), or no object and a window named right
+    after the clause ("since we got started this week"). The coordinator's review of 351f95c, fix 2."""
+    start = re.match(SINCE_START, event[0])
+    if not start:
+        return False
+    rest = event[0][start.end():]
+    grain = re.search(rf"\b{_SINCE_GRAIN}\b", rest)
+    if grain:
+        return not re.search(f"{_SINCE_DAY}|{_SINCE_ORDINAL}", rest[:grain.end()])
+    return bool(re.match(SINCE_START_ALONE, rest) and re.match(SINCE_START_WINDOW, lower[event.end():]))
+
+
 def since_said(lower):
     """What the "since" clause a question says is (the coordinator's review of c984d45, fix 4): None when it says none, says "since" as
-    "because" or names the window's own start ("since we started the week" is that week, as main answers it), else ('date', words) for
-    a date or a time (SINCE_DATE) or ('event', words). A clause cut at "of" keeps the window after it ("since the middle of last month")."""
+    "because", names a shift by its order ("since the third shift came in" is shift 3, SINCE_SHIFT) or names the window's own start
+    ("since we started the week" is that week, since_window_start), as main answers them, else ('date', words) for a date or a time
+    (SINCE_DATE) or ('event', words). A clause cut at "of" keeps the window after it ("since the middle of last month")."""
     event = re.search(SINCE_EVENT, lower)
-    if not event or re.search(SINCE_BECAUSE, event[0]) or re.search(SINCE_WINDOW_START, event[0]):
+    if not event or re.search(SINCE_BECAUSE, event[0]) or re.search(SINCE_SHIFT, event[0]) or since_window_start(lower, event):
         return None
     words = event[0]
     if words.endswith(' of'):
@@ -2047,6 +2084,9 @@ def parse_period_request(lower, current, shifts, named_day=None, asked=None):
             raise ValueError('Selected shift only: choose Production-day comparison or change the shift control')
         if grade_code:
             if lead['metric'] not in GRADE_QUANTITIES or set(lead) - {'metric'}:
+                timed = re.match(GRADE_TIME, asked or lower)   # the window as said, before question_scope's words are read
+                if timed and lead == {'metric': 'downtime_minutes'}:   # "how much time on 200-C this week": which time is not said
+                    raise ValueError(GRADE_TIME_TEXT.format(grade=grade_code, window=timed['window']))
                 raise ValueError(f"Stops, downtime, order changes and sheets are recorded by shift, reason, place and knife, not by grade: "
                                  f"ask 'how many setups on {grade_code} this week', or 'volume by grade this week'. " + QUANTITY_HELP)
             lead = {**lead, 'grade': grade_code}

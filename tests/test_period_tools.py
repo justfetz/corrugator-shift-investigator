@@ -616,6 +616,68 @@ def test_since_the_windows_own_start_is_that_window():
     assert address("downtime since we began the month") == address("downtime this month") == f"/corr/1/day/{DAY}?measure=review&window=month"
 
 
+def _address(question):
+    from investigator.urls import canonical_url
+    return canonical_url(*routed(question))
+
+
+@pytest.mark.parametrize("question, plain", [
+    ("downtime since we started the current month", "downtime this month"),
+    ("downtime since we started the new week", "downtime this week"),
+    ("downtime since we got started this week", "downtime this week"),
+    ("downtime since we started up this week", "downtime this week"),
+    ("downtime since they kicked off the current week", "downtime this week"),
+    ("since we started the new month how much downtime", "downtime this month"),
+    ("speed since we started the current month", "speed this month"),
+])
+def test_since_the_windows_own_start_with_more_words_is_that_window(question, plain):
+    """The coordinator's review of 351f95c, fix 2: any words between "since we (got) started" and the grain ("the current month", "the
+    new week"), or no object and the window named right after the clause ("since we got started this week"), are the window's own start:
+    that window, as main answers it. At 351f95c the first were refused as a span and the others as an event."""
+    assert _address(question) == _address(plain)
+
+
+@pytest.mark.parametrize("question, words, plain", [
+    ("downtime since we started the rebuild this week", "since we started the rebuild", "downtime this week"),   # an object that is no grain
+    ("downtime since we started last week", "since we started", "downtime last week"),   # a window gone by: when we started is not dated
+])
+def test_since_we_started_something_else_stays_an_event(question, words, plain):
+    """Fix 2's rule reads only the window's own start: an object that is no grain, or a window gone by after the clause, is still a start
+    the records do not date."""
+    with pytest.raises(ValueError) as refused:
+        routed(question)
+    assert str(refused.value) == EVENT_REFUSAL.format(words=words, plain=plain)
+
+
+@pytest.mark.parametrize("question, shift", [
+    ("downtime since the third shift came in", 3), ("speed since the second shift came on", 2), ("stops since the third shift", 3),
+    ("downtime since the second shift started", 2), ("speed since our third shift came on", 3), ("downtime since the third shift this week", 3),
+])
+def test_a_shift_named_by_its_order_after_since_is_that_shift(question, shift):
+    """The coordinator's review of 351f95c, fix 1: "since the third shift came in" names shift 3, which the router reads as it reads "the
+    third shift" anywhere, as main answers it. At 351f95c it was refused as a span, offering the selected shift 2 or a broken 'speed on'."""
+    assert f"/shift/{shift}?" in _address(question)
+
+
+@pytest.mark.parametrize("question, grade, window", [
+    ("how much time on 200-C this week", "200-C", " this week"), ("how much time on 275-BC", "275-BC", ""),
+    ("how much time on 200-C last month", "200-C", " last month"), ("how much time did we spend on 200-C this week", "200-C", " this week"),
+    ("how much time on grade 200-C yesterday", "200-C", " yesterday"), ("how much time on 200-C in september", "200-C", " in september"),
+])
+def test_how_much_time_on_a_grade_is_refused_saying_which_times_answer(question, grade, window):
+    """The coordinator's review of 351f95c, fix 3: "how much time on 200-C" does not say which time. Main's refusal said downtime is not
+    recorded by grade, while the router answers a grade's downtime and its running minutes; the true refusal offers both and the grade's
+    MSF, the grade and the window kept, and each offer answers that measure of that grade."""
+    with pytest.raises(ValueError) as refused:
+        routed(question)
+    offered = re.findall(r"'([^']+)'", str(refused.value).split(" Ask ", 1)[1])
+    assert offered == [f"how much run time on {grade}{window}", f"how much downtime on {grade}{window}", f"how much {grade}{window}"]
+    for asked, measure in zip(offered, ("running_minutes", "downtime_minutes", "msf")):
+        request, _ = routed(asked)
+        arguments = request["plan"][0]["arguments"]
+        assert (request["intent"], arguments["measure"], arguments["filters"]) == ("semantic", measure, {"grade": grade}), asked
+
+
 def test_shift_named_or_selected_scope_filters_the_period_tools():
     request = parse_request("how did shift 2 go compared with last week", Context(DAY, 1, scope="day"))
     [step] = request["plan"]
