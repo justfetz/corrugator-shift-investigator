@@ -1247,7 +1247,7 @@ def test_a_semantic_receipt_opens_its_measures_records_or_nothing(store):
         app.close()
     rows = [r for s, r in zip(flute['sections'], flute['receipts']) if s.startswith('- ') and dp.REF.search(s)]
     assert rows and all(r is None for r in rows), rows
-    assert flute['receipts'][0]['url'] == '/data/rejects?from=2026-09-01&to=2026-09-30&counted_in=dry_end'
+    assert flute['receipts'][1]['url'] == '/data/rejects?from=2026-09-01&to=2026-09-30&counted_in=dry_end'
     src = customer['trace'][0]['source']
     assert src['url'] == '/data/rejects?from=2026-09-01&to=2026-09-30&customer_id=C002&counted_in=dry_end'
     assert src['denominator']['url'] == '/data/setups?from=2026-09-01&to=2026-09-30'   # a customer cuts the rejects, never the yield

@@ -530,7 +530,9 @@ def test_every_routing_case_records_its_canonical_url_and_the_runner_asserts_it(
     # + issue #166's batch of the plant manager's misses, 4, and the reviewer's guards of it, 2 + the coordinator's review of c984d45, 11
     # (the combined operator-and-maintenance % under a ranking, per day and for maintenance and PM, 9; since the window's own start, 2)
     # + the coordinator's review of 351f95c, 12 (a shift named by its order after 'since', 6; the window's own start with more words, 6)
-    assert len(routing) == 737 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
+    # + issue #172's PR 1, 4 (Read as leads the worked ranking, and three known defects of the top N family: a place before "downtime
+    # reasons" answered as the review)
+    assert len(routing) == 741 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
     case = copy.deepcopy(next(c for c in CASES if c['id'] == 'why-slow'))
     outcome, failures, note, _ = golden.run_case(case)
     assert outcome == 'pass' and 'URL' in note and golden.URL_MS[case['id']] > 0, (failures, note)

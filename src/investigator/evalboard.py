@@ -164,6 +164,8 @@ def describe_expect(expect):
         look_low, look_high = expect['shape'].get('look', [2, 3])
         lines.append(f'Answer shape: one headline' + (f' matching /{expect["shape"]["headline_match"]}/' if 'headline_match' in expect['shape'] else '')
                      + f', {low}-{high} finding bullets with one bold figure each, and {look_low}-{look_high} where-to-look questions (issue #75)')
+    if 'first_section_match' in expect:
+        lines.append(f'The answer leads with a line matching /{expect["first_section_match"]}/')
     if 'sections_not_match' in expect:
         lines.append(f'No evidence line matches /{expect["sections_not_match"]}/')
     for check in expect.get('money_checks', []):   # the money ledger's cross-view checks (issue #164)

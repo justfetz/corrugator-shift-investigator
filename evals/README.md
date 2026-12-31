@@ -161,6 +161,8 @@ Two expectations hold the answer shape itself. `sections_match` takes one patter
 of which some section must match. `shape` (`why-slow-answer-shape`, `period-slowest-grades-answer-shape`)
 checks one headline, `bullets: [min, max]` finding bullets right under it with one bold figure each, an
 optional `headline_match`, and `look: [min, max]` where-to-look lines that each end with a question.
+`first_section_match` (issue #172) takes one pattern the answer's first section must match: what it leads with, which for a
+semantic answer is its `Read as:` line (`read-as-leads-the-worked-ranking`).
 
 ## Latency budget
 

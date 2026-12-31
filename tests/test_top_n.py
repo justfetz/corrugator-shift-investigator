@@ -142,7 +142,7 @@ def test_the_card_says_top_n_and_leads_with_the_first_row(store):
         sections = [re.sub(r'\s*\((?:query|row)[^)]*\)', '', s) for s in result['sections']]
         data = next(s['data'] for s in result['trace'] if s['tool'] == S.TOOL)
         lead = next(r for i, r in enumerate(data['rows']) if i not in SemanticAnswer.apart(data))
-        assert sections[0].startswith(f'{lead["label"]} had the most downtime'), (question, sections[0])
+        assert sections[0].startswith('Read as: ') and sections[1].startswith(f'{lead["label"]} had the most downtime'), (question, sections[:2])
         read_as = next(s for s in sections if s.startswith('Read as'))
         # the default said only when no word named the measure ("downtime reasons" names it; "stop reasons" does not: item 6)
         assert ("ranked by downtime minutes (the plant's default)" in read_as) == ('downtime' not in question), (question, read_as)
@@ -157,7 +157,7 @@ def test_the_card_says_top_n_and_leads_with_the_first_row(store):
         apart = SemanticAnswer.apart(data)
         order = [r['label'] for i, r in enumerate(data['rows']) if i not in apart] + [r['label'] for i, r in enumerate(data['rows']) if i in apart]
         labels = {r['label'] for r in data['rows']}
-        listed = [m[1] for s in sections[1:sections.index(read_as)] for m in [re.match(r'^- (.+?): \*\*', s)] if m and m[1] in labels]
+        listed = [m[1] for s in sections[sections.index(read_as) + 1:] for m in [re.match(r'^- (.+?): \*\*', s)] if m and m[1] in labels]   # Read as leads (#172)
         assert listed == order, (question, listed, order)
 
 

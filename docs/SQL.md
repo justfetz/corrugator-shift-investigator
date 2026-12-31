@@ -29,7 +29,7 @@ The question's own words move it off the page's controls ([the scope comes first
 
 The store counts each stop under one of the kinds {{kinds}}. "Maintenance" is the kind `Maintenance`, unplanned maintenance: planned maintenance is logged as its own kind, {{kind.planned}}, and {{kind.external}}, so neither is a row of this answer; `Operator` is the crew's own stops (a missed splice, an order change). {{kind.rule}} A plant reader who counts planned maintenance as maintenance asks for both kinds, and the model has a measure for that (`maintenance_pm_minutes`, maintenance and planned maintenance minutes, on [its page](../src/investigator/semantic_model.json)).
 
-The answer prints the reading under its findings, so a reader can see what was asked of the data before trusting a number:
+The answer leads with its reading, before any figure, so a reader can see what was asked of the data before trusting a number:
 
 {{read_as}}
 

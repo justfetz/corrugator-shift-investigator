@@ -1992,10 +1992,27 @@ def semantic_figure(value, unit):
     return f'{f1(value) if unit in SEMANTIC_ONE_PLACE else f2(value)} {unit}', ''
 
 
+def figures_that_add(values, total, unit):
+    """Each of `values` as its figure shows it (one or two places, as `semantic_figure` prints the unit), rounded so the figures
+    shown add up to `total` as shown: the largest-remainder split the money ledger makes of a shift's dollars (#164,
+    `cost_model.largest_remainder`), here in the figure's last place instead of whole dollars (the coordinator's round 1 on PR #192,
+    item 4: 227.57 + 98.12 + 95.42 printed beside a total of 421.10)."""
+    from .cost_model import largest_remainder
+    scale = 10 if unit in SEMANTIC_ONE_PLACE else 100
+    shown = round(float((f1 if scale == 10 else f2)(total).replace(',', '')) * scale)   # the total in its last place, as printed
+    return [part / scale for part in largest_remainder([round(v * scale * 100) for v in values], shown)]
+
+
 class SemanticAnswer:
     """The generic answer of a semantic query (issue #117): the asked measure first, as the bold figure over the whole
     window, then one finding per row of the group-by in the result's order, each citing its row; the window, the
     measure's definition and, for a priced measure, how a dollar is priced; where to look in the flagship answers."""
+    # the Read as words when the owner's no-window default would put each shift beside the total but the measure's shifts would not add
+    # up to it (round 1, item 4): dollars add up only as the money ledger splits them, and a distinct count's shifts can share a record;
+    # or cannot be read at all, a measure recorded per roll, which carries no shift (round 2, item 2). Keyed by semantic.shift_breakout.
+    NO_SHIFTS = {'priced': "no each-shift breakdown for dollars: a priced measure's shifts are on its money card",
+                 'count_distinct': "no each-shift breakdown: a distinct count's shifts can share a record, so they do not add up to its total",
+                 'unshifted': "no each-shift breakdown: {measure} is recorded per {entity}, which carries no shift"}
 
     def __init__(self, evidence, context, lead=None):
         self.evidence, self.context, self.lead = evidence, context, lead or {}
@@ -2068,7 +2085,16 @@ class SemanticAnswer:
         if apart:
             bullets += [label] + [self.row_line(result, i, data['rows'][i]) for i in apart]
         notes = [total] if total else []
-        notes.append(self.read_as(data, wp))
+        if data.get('by_shift'):
+            # each shift beside the total (issue #172, the owner's no-window default): its own statement's rows, in shift order
+            # no bold figure and so no citation: a cited line carries its bold figure (the receipts' rule); the shifts' statement is on
+            # the step's receipt (its SQL and parameters)
+            # each shift's figure as the tool's row carries it (`shown`: a sum's rounded so the shifts printed add up to the total printed,
+            # round 1, item 4); a ratio's shifts are each shift's own ratio, which no total is the sum of
+            notes.append('Each shift, beside the total: ' + ' · '.join(
+                f'{r["label"]} ' + ''.join(semantic_figure(r.get('shown', r['value']), unit)) for r in data['by_shift']) + '.')
+        # "Read as: ..." leads the answer (issue #172, PR 1): what was asked of the data, from the validated query, before any figure
+        reading = self.read_as(data, wp)
         notes += [self.cut_note(data)] if data.get('cut_by') else []
         if data['window']['coverage'] != 'complete':
             notes.append(f'The window is incomplete (coverage {data["window"]["coverage"]}): observed values only, and rankings are withheld.')
@@ -2092,7 +2118,7 @@ class SemanticAnswer:
             notes.append(f'{data["provenance"]} {data["cost_note"]}')
         notes.append('Each row lists the records it sums (source_ids) and their count; the query holds the SQL and its parameters.')
         looks = self.looks(data)
-        return [head, *bullets, *notes] + ([LOOK, *looks] if looks else [])
+        return [reading, head, *bullets, *notes] + ([LOOK, *looks] if looks else [])
 
     @staticmethod
     def apart(data):
@@ -2204,7 +2230,15 @@ class SemanticAnswer:
         if default:
             # issue #185: a ranking of a dimension by the measure the model ranks it by when none is named
             parts.append(f'ranked by {default} (the plant\'s default)')
-        parts += [data['window']['label'], f'shift {data["shift"]}' if data.get('shift') else 'all shifts']
+        label = data['window']['label']
+        if self.lead.get('window_default'):
+            # the owner's no-window default (issue #172, 2026-11-28): stated, so the reader sees the window was not asked
+            label += ' (the question names no window: the week before, the plant\'s default)'
+        parts += [label, f'shift {data["shift"]}' if data.get('shift') else 'all shifts']
+        if data['query'].get('each_shift'):
+            parts.append('each shift beside the total')
+        elif self.lead.get('window_default') and self.no_shift_breakout(data):
+            parts.append(self.no_shift_breakout(data))
         if self.lead.get('rank'):
             parts.append(('largest' if self.lead['rank'] == 'most' else 'smallest') + ' first')
         limit = data['query'].get('limit')
@@ -2232,6 +2266,24 @@ class SemanticAnswer:
         if data.get('previous_window'):
             parts.append(f'against {data["previous_window"]["label"]}')
         return 'Read as: ' + ', '.join(parts) + '.'
+
+    @classmethod
+    def no_shift_breakout(cls, data):
+        """The Read as words when the owner's no-window default would put each shift beside the total (all shifts, no split or filter
+        by shift, no comparison, as the planner applies the breakout) but the measure's shifts would not add up to it: a priced
+        measure or a distinct count (round 1, item 4), or a measure recorded per roll, which carries no shift (round 2, item 2); else
+        None. The reasons are semantic.shift_breakout's, the rule validate refuses each_shift by."""
+        from .semantic import model, shift_breakout, unshifted_entity
+        query = data.get('query') or {}
+        if data.get('shift') is not None or 'shift' in (data.get('group_by') or []) or 'shift' in (query.get('filters') or {}) \
+                or query.get('compare') is not None:
+            return None
+        why = shift_breakout(data['measure'])
+        if why != 'unshifted':
+            return cls.NO_SHIFTS.get(why)
+        entity = unshifted_entity(data['measure'])
+        return cls.NO_SHIFTS['unshifted'].format(measure=re.sub(r"\s*\(.*\)$", '', model().measures[data['measure']]['label']).lower(),
+                                                 entity=(entity or {'label': 'record'})['label'].lower())
 
     @staticmethod
     def ranked_by_default(data):

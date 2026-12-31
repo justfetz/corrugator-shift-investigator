@@ -23,6 +23,7 @@ os.environ["INVESTIGATOR_AS_OF"] = GOLDEN_AS_OF
 os.environ["INVESTIGATOR_LANDING"] = GOLDEN_LANDING
 os.environ.pop("INVESTIGATOR_PREBUILT", None)          # a developer's prebuilt folder must not decide the window
 os.environ.pop("INVESTIGATOR_GOLDEN_PREBUILT", None)
+os.environ.pop("READBACK_PLANNER", None)                # the read-back planner (issue #172) is a model: no test reaches one
 
 
 @pytest.fixture(scope="session")

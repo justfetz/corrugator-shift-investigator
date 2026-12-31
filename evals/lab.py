@@ -227,10 +227,11 @@ def run(items, store, limit_findings=6):
         else:
             sections = [CITE.sub('', s) for s in result.get('sections') or []]
             history = (result.get('context') or {}).get('history') or [{}]
+            card = [s for s in sections if not s.startswith('Read as')]   # a semantic card leads with its reading (issue #172)
             record.update(url=result.get('url'), status=result.get('status'), intent=history[-1].get('intent'),
-                          shifts=result.get('selected_shifts') or [], headline=sections[0] if sections else None,
+                          shifts=result.get('selected_shifts') or [], headline=card[0] if card else None,
                           read_as=next((s for s in sections if s.startswith('Read as')), None),
-                          findings=[s for s in sections[1:] if not s.startswith('Read as')][:limit_findings],
+                          findings=card[1:limit_findings + 1],
                           tools=tools_of(result), charts=[c.get('title') for c in result.get('charts') or []])
         record['ms'] = round((time.perf_counter() - started) * 1000, 1)
         record['flags'] = flags_of(text, controls, record)
