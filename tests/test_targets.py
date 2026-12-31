@@ -307,7 +307,6 @@ def test_downtime_with_no_scope_is_the_selected_day_all_shifts(store):
     for question, url in (('Show downtime by reason for this shift', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
                           # review of #111: a shift named in words, the selected day named, a money question, another grouping
                           ('Show downtime for shift two', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
-                          ('Show downtime by reason for the previous shift', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
                           ('Show downtime by reason on Monday', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
                           ('Show downtime by reason for this day', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
                           ('Show downtime by reason for the selected day', '/corr/1/day/2026-09-14/shift/2?measure=downtime'),
@@ -325,6 +324,10 @@ def test_downtime_with_no_scope_is_the_selected_day_all_shifts(store):
                           ('How much downtime last week?', '/corr/1/week/2026-09-07?measure=review'),
                           ('Why was this shift slow?', '/corr/1/day/2026-09-14/shift/2?measure=overview')):
         assert address(question) == url, question
+    # issue #166 (rows 5, 100, 142): "the previous shift" is not the selected one, and the records name no shift by its turn or its hours,
+    # so it is refused by name on every route, never answered as shift 2 (the review of #111 had pinned shift 2 here)
+    with pytest.raises(ValueError, match="'previous shift' names a shift the router does not read"):
+        address('Show downtime by reason for the previous shift')
     assert address('Show downtime by reason', period='week') == '/corr/1/week/2026-09-14?measure=review'
     assert address('What were the downtime reasons yesterday?', period='week') == '/corr/1/day/2026-09-11?measure=review'   # yesterday is Day
     # "all shifts" names no one shift: every shift's ranking of the reasons, the semantic one since PR #186 ("top ... reasons")
