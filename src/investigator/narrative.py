@@ -24,8 +24,8 @@ NARRATIVE_SCHEMA = {'type':'object','properties':{'paragraphs':{'type':'array','
 
 
 PACKET_DROP=frozenset({'source_ids','usd_basis','msf','machine_minutes','msf_not_made','contribution_usd_per_year','price_terms','share_of_window_pct',
-                       'year_terms','above_terms'})   # the money ledger's rate-free terms (issue #164) stay on the card too
-SHOWN_CENTS=('usd','paper_usd','machine_time_usd','contribution_usd','at_standard_usd','above_standard_usd','all_recorded_usd')   # the cents behind a figure the card prints in whole dollars
+                       'year_terms','above_terms','previous_terms','previous_display_terms'})   # the money ledger's rate-free terms (issue #164, the previous window's #94) stay on the card too
+SHOWN_CENTS=('usd','paper_usd','machine_time_usd','contribution_usd','at_standard_usd','above_standard_usd','all_recorded_usd','previous_usd','change_usd')   # the cents behind a figure the card prints in whole dollars
 
 
 def evidence_packet(evidence):

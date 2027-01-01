@@ -317,6 +317,37 @@ MONEY_ONLY = ("Dollars come with where the money went this shift, the levers in 
               "and the downtime, waste, rejects and speed-opportunity answers. A comparison, trend, speed against normal, "
               "volume, rollstock, grade, over/under-run, stops-per-day, summary, matrix, notes or ranking in dollars is not "
               "available yet: ask for it without dollars, or ask where the money is.")
+# A comparison in a money question (issue #94): a comparison word, or "against", "than" or "relative to" before anything but a
+# standard ("against standard" is the levers' own basis, not a second window).
+MONEY_COMPARED = (r"\b(compare[ds]?|comparing|comparison|versus|vs)\b|\b(week|month|period)[- ]over[- ](week|month|period)\b"
+                  r"|\b(against|than|relative to)\b(?!\s+(the\s+|its\s+|their\s+)?(standards?|targets?|bands?|plan)\b)")
+# "compared with last week", "vs the previous month", "against the period before", "than the prior period": the window before the
+# asked one, by its grain (record_store.previous_window); "month over month" the same
+VS_PREVIOUS = (r"\b(?:{words})\s+(?:the\s+)?(?:(?:last|previous|prior|preceding)\s+(?:(?:accounting|fiscal|4-4-5)\s+)?(week|month|period)"
+               r"|(week|month|period)\s+before)\b")
+VS_WORDS = r"(?:compared?|comparing)\s+(?:with|to|against)|versus|vs\.?|against|than|relative\s+to"
+OVER_ITSELF = r"\b(week|month|period)[- ]over[- ]\1\b"
+# The money levers year to date (issue #94, PR 1): the opportunities are not priced over the year to date yet (PR 2 of #94, with
+# #103 and #106), so a question that asks for them is refused by name with money questions that answer, never stop counts.
+MONEY_YTD_TEXT = ("The money levers are not priced over the year to date yet: the opportunities are ranked over a week, a month or a "
+                  "4-4-5 period, with a yearly figure read from the 4-4-5 period to date. Ask 'where is the money this week' or "
+                  "'where is the money this period'.")
+
+
+def money_previous_grain(lower):
+    """The grain of the one previous window a money question compares with (issue #94): "week", "month" or "fiscal" (a 4-4-5
+    period) for "this week compared with last week", "vs last month", "top 3 opportunities compared with the previous period",
+    "compare this month to last month" or "month over month"; None when it names another comparison as well ("vs shift 1",
+    "against August", "this week vs last month" is one previous window of another grain, which the router refuses)."""
+    words = VS_WORDS + (r"|to|with" if re.search(r"\bcompar(e|es|ing)\b", lower) else '')
+    pattern = VS_PREVIOUS.format(words=words)
+    grains = [m[1] or m[2] for m in re.finditer(pattern, lower)] + [m[1] for m in re.finditer(OVER_ITSELF, lower)]
+    rest = re.sub(r"\bcompar(e|es|ing)\b", ' ', re.sub(OVER_ITSELF, ' ', re.sub(pattern, ' ', lower)))
+    if len(set(grains)) != 1 or re.search(MONEY_COMPARED, rest):
+        return None
+    return 'fiscal' if grains[0] == 'period' else grains[0]
+
+
 # Words that keep a money question about waste on the dry-end reject breakdown (the rejects, priced).
 MONEY_REJECT_WORDS = rf"\b(rejects?|warp|bond|misalignment|{MOISTURE_WORDS}|{CRACK_WORDS}|quality)\b|\bdry[- ]end\b"
 
@@ -2012,8 +2043,14 @@ def parse_period_request(lower, current, shifts, named_day=None, asked=None):
     # the volume word ("what's costing us output", "what does trim cost per MSF") stays a money question.
     volume_ask = volume and not (re.search(MONEY_RATIO, lower) or re.search(LOSS_WORDS, lower) or re.search(MONEY_LOSS, lower))
     why = diagnose and bool(re.search(WHY_WORDS, lower))   # "why was this week so bad", not "what did slow running cost"
+    # A money question held against the window before it, of the window's own grain ("this week compared with last week", "vs last
+    # month", "against the previous period"), is the levers' card in the window asked: every lever carries that window beside it
+    # (issue #94). Any other comparison in dollars is still refused, and so is one the ownership lens's lines would drop.
+    levers_asked = money and not (speedvar or ((pareto or waste or why) and not lens)) and lens != 'ownership'
+    grain = period or getattr(current, 'period', 'day')
+    against_previous = levers_asked and grain in ('week', 'month', 'fiscal') and money_previous_grain(lower) == grain
     if money and not speedvar and (trend or baseline or rollstock or overrun or (grade and not why) or profile or this_shift or volume_ask
-                                   or len(set(months)) >= 2 or re.search(r"\b(compare|comparison|versus|vs)\b", lower)):
+                                   or len(set(months)) >= 2 or (re.search(MONEY_COMPARED, lower) and not against_previous)):
         raise ValueError(MONEY_ONLY)   # never answer a different question: the comparison, trend or volume would be dropped
     if money and (speedvar or ((pareto or waste or why) and not lens)):
         # The Pareto and the waste breakdown carry their dollars on every row; the overview of a diagnosis
@@ -2544,6 +2581,10 @@ def parse_request(text, current, store=None):
         request, refused = None, numbered
     losses_ytd = isinstance(text, str) and re.search(r"\blosses\b", text.lower()) \
         and re.search(semantic_parse.ytd_pattern(), read_shorthand(correct_typos(text.lower())))
+    # the money levers asked over the year to date ("top 5 opportunities year to date", "where is the money this year"): not priced
+    # there yet (issue #94, PR 1), refused by name with money questions that answer, never the stop counts a reading offers
+    money_ytd = isinstance(text, str) and not losses_ytd and MONEY.search(correct_typos(text.lower())) \
+        and re.search(semantic_parse.ytd_pattern(), read_shorthand(correct_typos(text.lower())))
     if isinstance(text, str) and text.strip() and len(text) <= 2000:
         try:
             semantic_request = semantic_parse.route(text, current, store, request, refused)
@@ -2552,6 +2593,8 @@ def parse_request(text, current, store=None):
                 # the losses ranked over the year to date, read as no measure: refused naming the losses and the window, with two questions
                 # that answer, never "names no measure" (issue #166, row 114); "downtime losses ytd" names its measure and keeps the reading's
                 raise ValueError(LOSSES_YTD_TEXT) from None
+            if money_ytd and str(exc).startswith('The question names no measure'):
+                raise ValueError(MONEY_YTD_TEXT) from None
             raise
         if semantic_request is not None:
             request, refused = semantic_request, None
@@ -2709,7 +2752,7 @@ DAILY_CHART_TITLES = {'get_downtime_breakdown': 'Recorded downtime', 'get_wet_en
 # The rate-free terms a money card's whole dollars are re-derived from at a visitor's rates (PR #168): they ride on the result
 # for the browser, never in a planner's context, which they would fill without telling a planner anything (a day card's four
 # steps carry the period to date's every shift twice).
-CARD_TERMS = ('display_terms', 'ptd_terms', 'ptd_display_terms')
+CARD_TERMS = ('display_terms', 'ptd_terms', 'ptd_display_terms', 'previous_display_terms')   # the previous window's cells too (issue #94)
 
 
 def planner_view(result, bounded=False):
@@ -2753,6 +2796,9 @@ def chart_for(rid, result):
     if result['tool'] == 'get_opportunities' and (data.get('ptd_terms') or {}).get('whole'):
         # the period to date's cells, whose whole dollars a bar's yearly figure is read from (PR #168's review of 82c0994, item 2)
         chart['ptd_display_terms'] = data['ptd_terms']['whole']
+    if result['tool'] == 'get_opportunities' and data.get('previous_display_terms'):
+        # the previous window's cells, whose whole dollars each lever's previous figure is (issue #94), re-priced with the bars
+        chart['previous_display_terms'] = data['previous_display_terms']
     if result['tool'] == 'get_speed_variance':
         # the waterfall's two ends are the envelope's speeds; the bars between them are the rows
         start_label = {'baseline': 'Baseline speed', 'previous': 'Previous', 'shift': f"Shift {data.get('against_shift')}"}[data['against']]
@@ -2769,8 +2815,10 @@ def chart_for(rid, result):
     elif result['tool'] in PERIOD_TOOLS:
         name = 'Speed by grade vs target (ft/min without stops)' if data.get('measure') == 'speed' else \
             CHART_TITLES.get(result['tool'], result['tool'].replace('_', ' '))
+        # the levers' bars are the window's own (issue #94: each lever's previous window rides on its line, not on a bar)
         chart['title'] = f"{name}: {data['window']['label']}" + \
-            (f" vs {data['previous_window']['label']}" if data.get('previous_window') and data.get('measure') != 'speed' else '') + \
+            (f" vs {data['previous_window']['label']}" if data.get('previous_window') and data.get('measure') != 'speed'
+             and result['tool'] != 'get_opportunities' else '') + \
             (f" (shift {data['shift']})" if data['shift'] else ' (all shifts)')
         if y2:
             chart['y2'] = y2  # paired bars: current beside previous

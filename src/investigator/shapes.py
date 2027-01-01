@@ -269,11 +269,49 @@ def ptd_clause(data):
 def lever_line(d, i, r, yearly=False, numbered=True, why=False):
     """One lever: its dollars above standard, at this period's rate a year on a window, what it is read against, its owner
     role and where to look (issue #164, item 5); never a machine adjustment. `why` (the supervisor lens) says what controls
-    it, each dry-end family its own cause (the coordinator's re-review of PR #123)."""
+    it, each dry-end family its own cause (the coordinator's re-review of PR #123). A window's lever ends with its previous
+    window beside it, as the downtime review's reasons do (issue #94)."""
     year = f' · {money(r["usd_per_year"])}{year_words(d["data"])}' if yearly and r.get('usd_per_year') is not None else ''
     rank = f'{r["rank"]}. ' if numbered and r.get('rank') else ''
     control = f' · {r["control"]}, {r["control_note"]}' if why else gap_tag(r)
-    return bullet(f'{rank}{r["lever"]}: **{money(shown(r))}**{year} · {r["records"]}{control} · owner role: {r["owner"]} · look at: {r["look_at"]}', d, i)
+    return bullet(f'{rank}{r["lever"]}: **{money(shown(r))}**{year} · {r["records"]}{control} · owner role: {r["owner"]} · look at: {r["look_at"]}'
+                  f'{previous_clause(d["data"], r)}', d, i)
+
+
+def signed_money(value):
+    """A change in whole dollars: "+$504", "-$20" (cost_model.signed_money; web/money.js signedMoney)."""
+    return cost_model.signed_money(value)
+
+
+def previous_clause(data, r):
+    """` · previous $2,859, +$745`: a window's lever in the previous window of the same grain and shift scope, as printed, and
+    the change from it (issue #94); ` · previous unavailable` when that window is outside the records, never zero
+    (review_previous's rule). Nothing on a shift's or a day's card, which holds no previous window."""
+    if data.get('previous_window') is None or r.get('apart'):
+        return ''
+    if r.get('previous_usd_shown') is None:
+        return ' · previous unavailable'
+    return f' · previous {money(r["previous_usd_shown"])}, {signed_money(r["change_usd_shown"])}'
+
+
+def previous_notes(data):
+    """The card's total in the previous window and the change from it (issue #94): the figure the headline states (the
+    supervisor lens: its controllable levers), as printed, right under the card's window line, which names that window
+    ("versus ..."); the findings under the headline stay the top three levers (issue #164, item 5). Then, with unequal production
+    days in the two windows (a 22-day September against a 21-day August), that each window's dollars are its own total, so the
+    change is not like for like (record_store._day_basis says the same of the KPI tiles). Nothing when that window is outside the
+    records: the window line says "previous unavailable", and so does each lever."""
+    if data.get('previous_total_usd_shown') is None:
+        return []
+    if data.get('lens') == 'supervisor':
+        out = [f'Previous window: {money(data["previous_controllable_usd_shown"])} in controllable levers above standard; '
+               f'this window {signed_money(data["change_controllable_usd_shown"])}.']
+    else:
+        out = [f'Previous window: {money(data["previous_total_usd_shown"])} above standard; this window {signed_money(data["change_total_usd_shown"])}.']
+    if data.get('equal_production_days') is False:
+        out.append(f'Unequal production days: {n(data["production_days_current"])} this window, {n(data["production_days_previous"])} the '
+                   'previous: each window\'s dollars are its own total, so the change is not like for like.')
+    return out
 
 
 def apart_line(d, i, r):
@@ -1513,7 +1551,8 @@ class PeriodAnswer:
             return self.money_ownership(o)
         head = (f'**{money(shown(data, "total_usd"))}** above standard across {n(data["levers"])} levers{self.where(data)}'
                 f'{self.year_clause(data, data.get("total_usd_per_year"))} {ref(o)}')
-        return head, ledger_bullets(o, yearly=True), ledger_notes(o), self.window_looks(data, ('opportunity', 'pareto', 'waste'))
+        return (head, ledger_bullets(o, yearly=True), previous_notes(data) + ledger_notes(o),
+                self.window_looks(data, ('opportunity', 'pareto', 'waste')))
 
     @staticmethod
     def year_clause(data, year):
@@ -1546,7 +1585,8 @@ class PeriodAnswer:
         data = o['data']
         head = (f'**{money(shown(data, "controllable_usd"))}** in controllable levers above standard across {n(data["controllable_levers"])} '
                 f'levers{self.where(data)}{self.year_clause(data, data.get("controllable_usd_per_year"))} {ref(o)}')
-        return head, ledger_bullets(o, yearly=True, why=True), ledger_notes(o), self.window_looks(data, ('pareto', 'waste', 'opportunity'))
+        return (head, ledger_bullets(o, yearly=True, why=True), previous_notes(data) + ledger_notes(o),
+                self.window_looks(data, ('pareto', 'waste', 'opportunity')))
 
     def money_ownership(self, o):
         """The ownership lens: the total cost of waste, side trim first (every owner asks what trim costs), each banded line

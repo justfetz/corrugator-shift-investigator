@@ -23,6 +23,12 @@ const Money=(()=>{
   ['dry_end_usd'],['dry_end_at_standard_usd','at'],['dry_end_above_standard_usd','above'],['at_standard_usd','at'],['above_standard_usd','above'],['no_band_usd'],
   ['all_in_usd'],['ptd_usd','ptd']],
   TOTAL_YEAR=['total_usd_per_year','controllable_usd_per_year','dry_end_usd_per_year','ptd_usd_per_year'];
+ // The previous window beside a window's levers (issue #94): "previous $2,859, +$745" on a lever's line, and "Previous window:
+ // $3,848 above standard; this window +$1,391." for the card's total. A figure right after "previous", or the first of a line
+ // that opens "Previous window", is the previous figure; a signed one the change. Neither is ever taken by another figure.
+ const PREVIOUS_FIELDS=[['previous_usd_shown','previous'],['change_usd_shown','change']],
+  TOTAL_PREVIOUS=[['previous_total_usd_shown','previous'],['change_total_usd_shown','change'],['previous_controllable_usd_shown','previous'],
+   ['change_controllable_usd_shown','change']];
  const LABEL_KEYS=['gap','lever','category','label','reason'];
  // Python's f'{x:.{d}f}': correctly rounded on the binary value, a tie to even (toFixed breaks a tie upward).
  // A double is a tie at d places only when x * 2^(d+1) is an odd integer.
@@ -163,6 +169,10 @@ const Money=(()=>{
     shifts_over:t.trim_cells.filter(([tr,g])=>round(Math.max(0,tr-target/100*g),1)>0).length};
   }else out={...row,...price(t.kind,t.quantity,rates,t.gross_sqft,t.minutes,cfg)};
   if(row.year_terms)Object.assign(out,yearly(row.year_terms,rates,cfg,ptdWhole));
+  if(row.previous_terms){   // cost_model.previous_beside (issue #94): the lever in the previous window, its cents, and the change
+   const qty=trimQty(row.previous_terms,rates), before=price(row.previous_terms.kind,qty,rates,null,null,cfg).usd;
+   Object.assign(out,{previous_usd:before,change_usd:round(out.usd-before,2),previous_terms:{...row.previous_terms,quantity:qty}});
+  }
   if(row.above_terms){   // the ownership lens: a banded line split at its band, above standard the lever's own figure
    const qty=trimQty(row.above_terms,rates), above=price(row.above_terms.kind,qty,rates,t.gross_sqft,t.minutes,cfg).usd;
    Object.assign(out,{above_standard_usd:above,at_standard_usd:round(out.usd-above,2),above_terms:{...row.above_terms,quantity:qty}});
@@ -337,6 +347,16 @@ const Money=(()=>{
   return {controllable_levers:mine.length,controllable_usd:round(add(mine.map(r=>r.usd||0)),2),
    controllable_usd_per_year:years.some(v=>v===null||v===undefined)?null:round(add(years.map(v=>v||0)),0)};
  }
+ // cost_model.previous_beside (issue #94): each lever in the previous window as printed (its cells' whole dollars at these rates)
+ // and the change from it; the card's total and its controllable levers the same; the cents added left to right in ranked order.
+ function previousBeside(out,pw){
+  const levers=out.rows.filter(r=>!r.apart&&'previous_usd_shown' in r), mine=levers.filter(r=>r.control==='controllable');
+  for(const r of levers){ r.previous_usd_shown=pw.levers[r.key]; r.change_usd_shown=r.usd_shown-r.previous_usd_shown; }
+  Object.assign(out,{previous_total_usd:round(add(levers.map(r=>r.previous_usd)),2),previous_total_usd_shown:pw.total,
+   change_total_usd_shown:sum(levers.map(r=>r.usd_shown))-pw.total,previous_controllable_usd_shown:sum(mine.map(r=>r.previous_usd_shown)),
+   change_controllable_usd_shown:sum(mine.map(r=>r.change_usd_shown))});
+ }
+ const signedMoney=v=>(v>=0?'+':'-')+money(Math.abs(v));   // cost_model.signed_money: "+$504", "-$20"
  function totals(rows,cfg){   // cost_model._totals
   const total=key=>{ const vs=rows.map(r=>r[key]).filter(v=>v!==null&&v!==undefined); return vs.length?round(add(vs),2):0; };
   const out={total_usd:total('usd'),total_paper_usd:total('paper_usd'),total_machine_time_usd:total('machine_time_usd')};
@@ -436,6 +456,7 @@ const Money=(()=>{
     else Object.assign(out,totals(out.rows.filter(r=>!r.apart),cfg));   // a chart of it has the rows only
     if(w&&'levers' in data)attachShown(out,out.rows,w);
     if(tool==='get_opportunities'&&'controllable_usd' in data){ Object.assign(out,controllable(out.rows)); if(w)out.controllable_usd_shown=out.rows.filter(r=>r.control==='controllable'&&!r.apart).reduce((a,r)=>a+r.usd_shown,0); }
+    if(tool==='get_opportunities'&&data.previous_display_terms&&w)previousBeside(out,wholeDollars(data.previous_display_terms,rates,cfg));
    }
    if(w&&Array.isArray(data.details))out.details=trimByShift(data.details,w,rates,cfg);
    if(w&&tool==='get_day_dollars'&&Array.isArray(data.shifts))   // each shift's share of the day's whole dollars (cost_model.day_dollars)
@@ -464,7 +485,8 @@ const Money=(()=>{
  // ---- the answer's prose at the visitor's rates (shapes.py wrote it at the request's rates). Each dollar figure is a
  // field of the row or result its line cites, written by shapes.money; it becomes the same field re-priced. The rates
  // line, a formula line and the contribution line are written again whole. A ranked money list is put in its new order.
- const TOKEN=/\$\d{1,3}(?:,\d{3})*(?!\d|,\d|\.\d|\/(?:MSF|hr))/g, REF=/\(query (\d+)(?: · (row|detail|weekday) (\d+))?\)$/, YEARLY=/^(?:\/yr|\/year| a year| per year)/;
+ // A token may carry a sign: "+$745" is a change from the previous window (issue #94), re-priced as a change, its sign with it.
+ const TOKEN=/([+-])?\$\d{1,3}(?:,\d{3})*(?!\d|,\d|\.\d|\/(?:MSF|hr))/g, REF=/\(query (\d+)(?: · (row|detail|weekday) (\d+))?\)$/, YEARLY=/^(?:\/yr|\/year| a year| per year)/;
  function contributionLine(data,cfg){   // shapes.contribution
   if(data.contribution_status===cfg.margin_not_set)return `Contribution ${cfg.margin_not_set}: without an owner margin no lost contribution is priced, so the dollars are paper and machine time.`;
   if('controllable_contribution_usd' in data)   // shapes.period_speedvar: the controllable buckets' contribution, the mix never priced
@@ -506,9 +528,11 @@ const Money=(()=>{
  function candidates(line,steps,live){
   const m=REF.exec(line), out=[];
   const rowFields=(s,i)=>{ for(const [f,role] of WINDOW_FIELDS)out.push({old:s.before.rows[i][f],now:s.after.byIndex[i][f],role:role||'window'});
-   for(const f of YEAR_FIELDS)out.push({old:s.before.rows[i][f],now:s.after.byIndex[i][f],role:'year'}); };
+   for(const f of YEAR_FIELDS)out.push({old:s.before.rows[i][f],now:s.after.byIndex[i][f],role:'year'});
+   for(const [f,role] of PREVIOUS_FIELDS)if(f in s.before.rows[i])out.push({old:s.before.rows[i][f],now:s.after.byIndex[i][f],role}); };
   const totalFields=s=>{ for(const [f,role] of TOTAL_WINDOW)if(f in s.before)out.push({old:s.before[f],now:s.after[f],role:role||'window',controllable:f.startsWith('controllable_'),subtotal:f.startsWith('dry_end_')});
-   for(const f of TOTAL_YEAR)if(f in s.before)out.push({old:s.before[f],now:s.after[f],role:'year',controllable:f.startsWith('controllable_'),subtotal:f.startsWith('dry_end_')}); };
+   for(const f of TOTAL_YEAR)if(f in s.before)out.push({old:s.before[f],now:s.after[f],role:'year',controllable:f.startsWith('controllable_'),subtotal:f.startsWith('dry_end_')});
+   for(const [f,role] of TOTAL_PREVIOUS)if(f in s.before)out.push({old:s.before[f],now:s.after[f],role,controllable:f.includes('controllable_')}); };
   const step=m?steps[Number(m[1])-1]:null;
   if(m&&!step)return out;   // the line cites an unpriced query: its dollars, if any, are not this layer's
   const detail=step&&m[2]==='detail'&&Array.isArray(step.before.details)&&step.before.details[Number(m[3])];   // a shift's side trim (PR #168)
@@ -543,13 +567,18 @@ const Money=(()=>{
   const all=candidates(line,steps,live).filter(c=>(names||!c.controllable)&&(tag||!c.subtotal));
   const first=c=>names?c.controllable:tag?c.subtotal:false;
   const pool=[...all.filter(first),...all.filter(c=>!first(c))], used=new Set();
-  return renamed(line,steps).replace(TOKEN,(token,at,whole)=>{
-   const role=ROLE_OF(whole.slice(at+token.length)), yearly=role==='year';
-   // the same role first; then, for a window figure, any window field ("above standard" also follows a ledger's own total)
-   const order=[...pool.filter(c=>c.role===role),...pool.filter(c=>c.role!==role&&(c.role==='year')===yearly),...pool.filter(c=>(c.role==='year')!==yearly)];
-   const hit=order.find(c=>!used.has(c)&&c.old!==null&&c.old!==undefined&&money(c.old)===token);
+  const BESIDE=new Set(['previous','change']);
+  return renamed(line,steps).replace(TOKEN,(token,sign,at,whole)=>{
+   const before=whole.slice(0,at);
+   const role=sign?'change':/\bprevious $/.test(before)||/^Previous window\b[^$]*$/.test(before)?'previous':ROLE_OF(whole.slice(at+token.length)), yearly=role==='year';
+   const text=v=>role==='change'?signedMoney(v):money(v);
+   // the same role first; then, for a window figure, any window field ("above standard" also follows a ledger's own total); a
+   // previous figure and a change are only ever their own (issue #94)
+   const order=BESIDE.has(role)?pool.filter(c=>c.role===role):[...pool.filter(c=>c.role===role),...pool.filter(c=>c.role!==role&&!BESIDE.has(c.role)&&(c.role==='year')===yearly),
+    ...pool.filter(c=>!BESIDE.has(c.role)&&(c.role==='year')!==yearly)];
+   const hit=order.find(c=>!used.has(c)&&c.old!==null&&c.old!==undefined&&text(c.old)===token);
    if(!hit)return token;
-   used.add(hit); return money(hit.now);
+   used.add(hit); return text(hit.now);
   });
  }
  // "- 3. Side trim: $4,383 · … (query 1 · row 2)": a money tool's ranked list, put in its re-priced order and renumbered.
