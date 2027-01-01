@@ -43,7 +43,7 @@ def window(day, period, first, last):
         return start, end, previous, 'Production week (Mon-Fri)'
     if period == 'accounting':
         start, end, previous, number, weeks = accounting_window(anchor)
-        return start, end, previous, fiscal_bounds(anchor)[2]   # "4-4-5 P2 (4 weeks)"; a prior year's period says so
+        return start, end, previous, fiscal_bounds(anchor)[2]   # "4-4-5 P2 FY27 (4 weeks)", the rail's name for it
     start = anchor.replace(day=1)
     next_month = (start.replace(day=28)+timedelta(days=4)).replace(day=1)
     end = next_month-timedelta(days=1)
@@ -60,7 +60,8 @@ def window(day, period, first, last):
 
 def fiscal_year_label(moment):
     """'FY27': the 4-4-5 year holding `moment`, named by the calendar year its last day falls in (the year from Monday
-    3 August 2026 ends on Sunday 1 August 2027). The rail's name for a year; the period tools name it by its first Monday."""
+    3 August 2026 ends on Sunday 1 August 2027). The one naming rule: the rail (web/resolved.js) and every tool's window
+    label (record_store.fiscal_bounds) name a year by it."""
     year = fiscal_period(moment)[2]
     last = FISCAL_START + timedelta(weeks=4 * sum(FISCAL_WEEKS) * (year + 1)) - timedelta(days=1)
     return f'FY{last.year % 100:02d}'

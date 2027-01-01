@@ -164,3 +164,24 @@ def test_a_fiscal_year_is_named_by_the_year_its_last_day_falls_in():
     assert [periods.fiscal_year_label(date.fromisoformat(d)) for d in ('2026-08-03', '2027-08-01', '2026-08-02', '2025-08-04', '2025-01-01')] == \
         ['FY27', 'FY27', 'FY26', 'FY26', 'FY25']
     assert FISCAL_START + timedelta(weeks=52) - timedelta(days=1) == date(2027, 8, 1)
+
+
+@needs_node
+def test_the_rail_and_the_answer_name_a_4_4_5_period_the_same_way(config):
+    """The coordinator's review of PR #197, fix 1: one page names a 4-4-5 period one way. For twenty random anchors the
+    rail's name for the period (web/resolved.js: "P12 FY26") is the name in the answer's window label for the same
+    anchor: the period tools' window and previous window (record_store.fiscal_bounds, "4-4-5 P12 FY26 (5 weeks) …"),
+    the period report's title and the money card's period to date (cost_model.ptd_window)."""
+    from investigator.cost_model import ptd_window
+    store = default_store()
+    days = config['days']
+    first, last = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
+    picked = random.Random(197).sample(days, 20)
+    for day, r in zip(picked, client(config, [['resolve', d, 'accounting'] for d in picked])):
+        name, before = (f"P{f['number']} {f['fy']}" for f in (r['fiscal'], r['previous_fiscal']))
+        kpis = store.get_period_kpis({'period': 'fiscal', 'anchor': day})
+        assert kpis['window']['label'].startswith(f"4-4-5 {name} ({r['fiscal']['weeks']} weeks) {r['start']} to "), (day, kpis['window']['label'])
+        assert kpis['previous_window']['label'].startswith(f"4-4-5 {before} ({r['previous_fiscal']['weeks']} weeks) "), (day, kpis['previous_window']['label'])
+        assert periods.window(day, 'accounting', first, last)[3] == f"4-4-5 {name} ({r['fiscal']['weeks']} weeks)", day
+        label = ptd_window(store, day)[2]
+        assert label.startswith(f'4-4-5 {name} to date') or label.startswith(f'4-4-5 {before} and {name} to date'), (day, label)

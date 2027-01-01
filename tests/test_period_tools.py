@@ -101,12 +101,12 @@ def test_window_semantics():
     assert previous_window("fiscal", date(2026, 8, 31), date(2026, 9, 27)) == (date(2026, 8, 3), date(2026, 8, 30))
     assert previous_window("fiscal", date(2026, 8, 3), date(2026, 8, 30)) == (date(2026, 6, 29), date(2026, 8, 2))  # prior year P12, 5 weeks
     # A 4-4-5 year is twelve periods (52 weeks): the period before P1 is the prior year's P12 (issue #35; it read "P13")
-    assert fiscal_bounds(date(2026, 7, 1))[2].startswith("4-4-5 P12 of the prior year (5 weeks)")
+    assert fiscal_bounds(date(2026, 7, 1))[2].startswith("4-4-5 P12 FY26 (5 weeks)")
     assert fiscal_bounds(date(2025, 8, 4))[:2] == (date(2025, 8, 4), date(2025, 8, 31))   # the prior year starts 52 weeks earlier
-    assert fiscal_bounds(date(2025, 10, 1)) == (date(2025, 9, 29), date(2025, 11, 2), "4-4-5 P3 of the prior year (5 weeks)")
-    assert fiscal_bounds(date(2025, 8, 1))[2] == "4-4-5 P12 of the year starting 2024-08-05 (5 weeks)"
-    assert fiscal_bounds(date(2027, 8, 2))[2] == "4-4-5 P1 of the year starting 2027-08-02 (4 weeks)"
-    assert window_label("fiscal", date(2026, 8, 31), date(2026, 9, 27)) == "4-4-5 P2 (4 weeks) 2026-08-31 to 2026-09-27"
+    assert fiscal_bounds(date(2025, 10, 1)) == (date(2025, 9, 29), date(2025, 11, 2), "4-4-5 P3 FY26 (5 weeks)")
+    assert fiscal_bounds(date(2025, 8, 1))[2] == "4-4-5 P12 FY25 (5 weeks)"   # the year from 2024-08-05 ends on 2025-08-03
+    assert fiscal_bounds(date(2027, 8, 2))[2] == "4-4-5 P1 FY28 (4 weeks)"   # the year from 2027-08-02 ends on 2028-07-30
+    assert window_label("fiscal", date(2026, 8, 31), date(2026, 9, 27)) == "4-4-5 P2 FY27 (4 weeks) 2026-08-31 to 2026-09-27"
     for bad in ({"period": "day", "anchor": "2026-09-12"}, {"period": "quarter", "anchor": "2026-09-01"},
                 {"period": "week", "anchor": "September"}, {"period": "week"}, "week"):
         with pytest.raises(ValueError):
@@ -318,15 +318,15 @@ def test_day_basis_flags_unequal_production_days(store):
     assert (months["production_days_current"], months["production_days_previous"], months["equal_production_days"]) == (22, 21, False)
     assert "Unequal production days: 22 vs 21" in months["day_basis_note"] and "MSF/day" in months["day_basis_note"]
     fiscal = store.get_period_kpis({"period": "fiscal", "anchor": "2026-09-14"})
-    assert fiscal["window"]["label"].startswith("4-4-5 P2 (4 weeks)") and fiscal["previous_window"]["label"].startswith("4-4-5 P1 (4 weeks)")
+    assert fiscal["window"]["label"].startswith("4-4-5 P2 FY27 (4 weeks)") and fiscal["previous_window"]["label"].startswith("4-4-5 P1 FY27 (4 weeks)")
     assert (fiscal["production_days_current"], fiscal["production_days_previous"], fiscal["equal_production_days"]) == (20, 20, True)
     assert fiscal["coverage"] == "complete" and fiscal["comparison"] == "complete"
     rows = {r["metric"]: r for r in fiscal["rows"]}
     assert rows["msf_per_day"]["current"] == pytest.approx(rows["volume_msf"]["current"] / 20, abs=0.06)
     p1 = store.get_period_kpis({"period": "fiscal", "anchor": "2026-08-14"})   # P1 against the prior year's 5-week P12, both in the year
-    assert p1["previous_window"]["label"].startswith("4-4-5 P12 of the prior year (5 weeks)") and p1["comparison"] == "complete"
+    assert p1["previous_window"]["label"].startswith("4-4-5 P12 FY26 (5 weeks)") and p1["comparison"] == "complete"
     assert (p1["production_days_current"], p1["production_days_previous"], p1["equal_production_days"]) == (20, 25, False)
-    first = store.get_period_kpis({"period": "fiscal", "anchor": "2025-01-15"})   # the data opens inside P6 of the year starting 2024-08-05
+    first = store.get_period_kpis({"period": "fiscal", "anchor": "2025-01-15"})   # the data opens inside P6 FY25 (the year from 2024-08-05)
     assert first["window"]["coverage"] == "partial" and first["previous_window"]["coverage"] == "unavailable"
     assert first["equal_production_days"] is False and first["comparison"].startswith("withheld")   # 23 vs 0 observed
     single = store.get_period_kpis({"period": "week", "anchor": "2026-09-14"}, compare=False)

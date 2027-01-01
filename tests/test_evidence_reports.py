@@ -190,14 +190,14 @@ def test_heatmap_content_and_accounting_calendar(periods,records):
     # the previous 4-4-5 period (P1) sits entirely inside the data, so the comparison is full
     assert not any('Full comparison unavailable' in s for s in result['sections'])
     assert {'speed_to_target_pct','downtime_pct','maintenance_pct','operator_pct','dry_end_pct','trim_pct','shear_pct'} <= set(first)
-    assert '4-4-5 P2 (4 weeks)' in result['sections'][0]
+    assert '4-4-5 P2 FY27 (4 weeks)' in result['sections'][0]
     p1=periods.investigate('2026-08-14',2,'shift','accounting')
     # P1's predecessor is the prior year's 5-week P12, inside the year: a full comparison (issue #35)
-    assert '4-4-5 P1 (4 weeks)' in p1['sections'][0] and not any('Full comparison unavailable' in s for s in p1['sections'])
+    assert '4-4-5 P1 FY27 (4 weeks)' in p1['sections'][0] and not any('Full comparison unavailable' in s for s in p1['sections'])
     assert any(s.startswith('Previous period 2026-06-29 to 2026-08-02') for s in p1['sections'])
     first_period=periods.investigate('2025-01-15',2,'shift','accounting')
-    # the data opens inside P6 of the year starting 2024-08-05 (30 Dec 2024 - 2 Feb 2025); P5 before it holds no day: no full comparison
-    assert '4-4-5 P6 of the year starting 2024-08-05 (5 weeks)' in first_period['sections'][0] and first_period['status']=='partial'
+    # the data opens inside P6 FY25, of the year from 2024-08-05 (30 Dec 2024 - 2 Feb 2025); P5 before it holds no day: no full comparison
+    assert '4-4-5 P6 FY25 (5 weeks)' in first_period['sections'][0] and first_period['status']=='partial'
     assert any('Full comparison unavailable' in s for s in first_period['sections'])
 
 

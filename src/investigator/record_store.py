@@ -311,14 +311,13 @@ def fiscal_period(moment):
 
 
 def fiscal_bounds(moment):
-    """(start, end, label) of the 4-4-5 period containing `moment`: P1-P12 of the year anchored at
-    FISCAL_START, of the prior year, or of the fiscal year named by its first Monday."""
-    start, end, year, number, weeks = fiscal_period(moment)
-    if year == 0:
-        return start, end, f"4-4-5 P{number} ({weeks} weeks)"
-    if year == -1:
-        return start, end, f"4-4-5 P{number} of the prior year ({weeks} weeks)"
-    return start, end, f"4-4-5 P{number} of the year starting {(FISCAL_START + timedelta(weeks=52 * year)).isoformat()} ({weeks} weeks)"
+    """(start, end, label) of the 4-4-5 period containing `moment`: "4-4-5 P12 FY26 (5 weeks)", P1-P12 of the fiscal
+    year named as the page's rail names it (periods.fiscal_year_label: the calendar year its last day falls in, so the
+    year from FISCAL_START is FY27), so the rail, the card and every tool's window name a period one way (the
+    coordinator's review of PR #197, fix 1)."""
+    from .periods import fiscal_year_label   # the one naming rule; periods imports this module, so it is read at call time
+    start, end, _, number, weeks = fiscal_period(moment)
+    return start, end, f"4-4-5 P{number} {fiscal_year_label(moment)} ({weeks} weeks)"
 
 
 def _tile_sums(t):

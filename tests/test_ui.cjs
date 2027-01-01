@@ -85,9 +85,25 @@ assert.deepEqual(lineOf('2026-09-14','month','shift',2),['September 2026 · 22 p
 assert.deepEqual(lineOf('2025-01-15','month','shift',2),['January 2025 · 23 production days · shift 2 only, across the month','no earlier month in the data: nothing to compare with']);
 assert.deepEqual(lineOf('2025-01-01','day','shift',2),['Wed 1 Jan 2025 · shift 2 (15:00–23:00)','no earlier production day in the data: nothing to compare with']);
 assert.deepEqual(lineOf('2025-01-02','week','shift',2)[1],'no earlier week in the data: nothing to compare with');
-assert.deepEqual(lineOf('2026-09-14','accounting','shift',2),['P2 FY27 · 4 weeks · Mon 31 Aug – Fri 25 Sep 2026 · shift 2 only, across the period','compared with the previous period, P1 FY27 · Mon 3 Aug – Fri 28 Aug']);
+assert.deepEqual(lineOf('2026-09-14','accounting','shift',2),['P2 FY27 · 4 weeks · Mon 31 Aug – Fri 25 Sep 2026 · shift 2 only','compared with the previous period, P1 FY27 · Mon 3 Aug – Fri 28 Aug']);
 assert.deepEqual(lineOf('2026-01-05','week','day',2),['Mon 5 – Fri 9 Jan 2026 · 5 production days · 15 shifts','compared with the previous week, Mon 29 Dec 2025 – Fri 2 Jan 2026']);   // a previous window in another year names it
 assert.deepEqual(lineOf('2026-09-30','week','day',2),['Mon 28 Sep – Fri 2 Oct 2026 · 3 of 5 production days in the data · 9 shifts','compared with the previous week, Mon 21 – Fri 25 Sep']);   // the data ends on the Wednesday
+// shift 3 runs past midnight: its hours say so (the coordinator's review of PR #197, fix 3)
+assert.equal(lineOf('2026-09-14','day','shift',3)[0],'Mon 14 Sep 2026 · shift 3 (23:00–07:00 next day)');
+// At 390 px the resolved line fits on two lines (issue #87; the coordinator's review of PR #197, fix 2): a length budget over
+// every anchor, period and shift of the golden calendar and of one whose data ends inside a 4-4-5 period that crosses a
+// year (as the live window does on 31 Dec 2026), so every coverage (whole, past the data's first day, past its last) is in
+// it. 110 characters of these lines wrap to two lines of the 336 px rail sheet at 12 px in headless Chromium; the PR body
+// has the measurement of the longest.
+{const LINE_BUDGET=110, weekdayList=(a,b)=>{const out=[];for(let d=new Date(a+'T00:00:00Z');d<=new Date(b+'T00:00:00Z');d=new Date(d.getTime()+864e5))if(d.getUTCDay()%6)out.push(d.toISOString().slice(0,10));return out;};
+ let worst={length:0};
+ for(const days of [CALENDAR.days,weekdayList('2025-01-01','2026-12-31')]){
+  const cal=JSON.stringify({calendar:CALENDAR.calendar,days});
+  const longest=vm.runInContext(`(()=>{const c=Resolved.calendar(${cal});let w='';for(const day of c.days)for(const period of ['day','week','month','accounting'])for(const [scope,shift] of [['day',2],['shift',1],['shift',2],['shift',3]]){const t=Resolved.line(c,{day,period,scope,shift}).text;if(t.length>w.length)w=t;}return w;})()`,context);
+  if(longest.length>worst.length)worst=longest;
+ }
+ assert.ok(worst.length<=LINE_BUDGET,`the longest resolved line is ${worst.length} characters, over the two-line budget of ${LINE_BUDGET}: ${worst}`);
+ assert.equal(worst,'P6 FY25 · 5 weeks · Mon 30 Dec 2024 – Fri 31 Jan 2025 · 23 of 25 production days in the data · shift 1 only');}   // the data's first 4-4-5 period, one shift: no fact dropped
 
 // ---- Weekend rejection: the reason names the weekday, the accepted day is restored, the note is shown.
 assert.match(vm.runInContext(`dayRejection('2026-09-12',${JSON.stringify(days)})`,context),/^Saturday 12 Sep 2026 is a Saturday: the plant is down at weekends.*Monday to Friday, 3 Aug 2026 to 30 Sep 2026/);
@@ -1391,7 +1407,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  // date at this period's rate; everything recorded and the cost at standard beside it; "margin not set" is said in the rail
  const g=golden.input;
  assert.equal(textOf(line.children[0]),`≈ ${Money.money(S(g,'total_usd'))} above standard this shift · ${Money.short(g.ptd_usd_per_year)}/yr at this period's rate (${g.ptd_label}, all shifts) · ${Money.money(S(g,'all_in_usd'))} all recorded, ${Money.money(S(g,'at_standard_usd'))} of it at standard`);
- assert.equal(textOf(line.children[0]),"≈ $502 above standard this shift · $718k/yr at this period's rate (4-4-5 P2 to date through Mon 14 Sep, all shifts) · $7,898 all recorded, $6,998 of it at standard");   // the label names its end day (PR #168)
+ assert.equal(textOf(line.children[0]),"≈ $502 above standard this shift · $718k/yr at this period's rate (4-4-5 P2 FY27 to date through Mon 14 Sep, all shifts) · $7,898 all recorded, $6,998 of it at standard");   // the label names its end day (PR #168)
  assert.deepEqual(line.children[1].children.map(textOf),['Dry-end $228','Speed $199','Trim $75']);   // a chip per lever above standard, largest first; a lever inside its band adds none
  addsUp(line,els.ledger,'the shift card');
  // the opportunities panel: bars of the levers by dollars above standard, the rows shown apart after them, the formula, owner role and where to look on hover, a table flip
@@ -1414,7 +1430,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.match(ledger,/Paper 5,246 sq ft of side trim, shear and dry end above their targets = 5\.2 MSF × \$55\/MSF = \$288/);   // $288.53 prints $288 so paper and machine time add to the $502 (PR #168)
  assert.match(ledger,/Machine time 10\.7 min \(downtime over its bands 0\.0 · speed under the grade baseline 10\.0 · waste run time 0\.7\) = 57\.7 MSF not made at the required run speed at 10% downtime, 675 ft\/min \(5\.4 MSF a minute\) × \$1,200\/hr = \$214/);
  assert.match(ledger,/At standard \$6,998 inside the bands this shift: the cost of the order mix and the process, shown apart, not in the total/);
- assert.match(ledger,/Total = \$502 above standard this shift · \$718,013\/yr at this period's rate \(4-4-5 P2 to date through Mon 14 Sep, all shifts: each shift's period-to-date dollars per production day × 257\.14 production days a year, added up\) · contribution: margin not set/);
+ assert.match(ledger,/Total = \$502 above standard this shift · \$718,013\/yr at this period's rate \(4-4-5 P2 FY27 to date through Mon 14 Sep, all shifts: each shift's period-to-date dollars per production day × 257\.14 production days a year, added up\) · contribution: margin not set/);
  assert.match(ledger,/Rates: paper \$55\/MSF \(post\), machine time \$1,200\/hr \(post\), contribution margin not set \(assumption: owner to set\)/);
  assert.match(ledger,/they are not a real plant's figures/);
  // tiles: every tile that measures a loss shows its dollars, never a year (issue #164); in dollars its value is the dollars
@@ -2025,13 +2041,13 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  // 4-4-5: the period's number in its fiscal year (record_store.fiscal_period), ‹ › step a period
  choose('accounting');
  assert.deepEqual(field(),[true,'true','-1','Anchor day','Previous 4-4-5 period','Next 4-4-5 period']);
- assert.equal(els.resolved.textContent,'P12 FY26 · 5 weeks · Mon 29 Jun – Fri 31 Jul 2026 · 5 of 25 production days in the data · shift 1 only, across the period');   // 29 Jun – 2 Aug 2026
+ assert.equal(els.resolved.textContent,'P12 FY26 · 5 weeks · Mon 29 Jun – Fri 31 Jul 2026 · 5 of 25 production days in the data · shift 1 only');   // 29 Jun – 2 Aug 2026
  assert.equal(els['day-prev'].disabled,true);
  const named=()=>els.resolved.textContent.split(' · ').slice(0,2).join(' · ');
  next();assert.deepEqual([els.day.value,named()],['2026-08-03','P1 FY27 · 4 weeks']);assert.deepEqual(last(),['push','/corr/1/period/2026-08-03/shift/1']);
  next();assert.deepEqual([els.day.value,named()],['2026-08-31','P2 FY27 · 4 weeks']);
  next();assert.deepEqual([els.day.value,named()],['2026-09-28','P3 FY27 · 5 weeks']);   // 28 Sep – 1 Nov, five weeks
- assert.equal(els.resolved.textContent,'P3 FY27 · 5 weeks · Mon 28 Sep – Fri 30 Oct 2026 · 10 of 25 production days in the data · shift 1 only, across the period');
+ assert.equal(els.resolved.textContent,'P3 FY27 · 5 weeks · Mon 28 Sep – Fri 30 Oct 2026 · 10 of 25 production days in the data · shift 1 only');
  assert.equal(els['day-next'].disabled,true);
  prev();assert.deepEqual([els.day.value,named()],['2026-08-31','P2 FY27 · 4 weeks']);
  const name=(day,period)=>vm.runInContext(`(r=>r.fiscal?'P'+r.fiscal.number+' '+r.fiscal.fy:null)(Resolved.resolve(railCalendar(),${JSON.stringify(day)},${JSON.stringify(period)}))`,ctx);
@@ -2104,7 +2120,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  choose('week');shift('2');
  assert.deepEqual(read().slice(0,3),['Mon 24 – Fri 28 Aug 2026 · 5 production days · shift 2 only, across the week','compared with the previous week, Mon 17 – Fri 21 Aug','Looking at the week of 24–28 Aug 2026, shift 2 only']);
  choose('month');assert.equal(els.resolved.textContent,'August 2026 · 21 production days · shift 2 only, across the month');
- choose('accounting');assert.equal(els.resolved.textContent,'P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026 · shift 2 only, across the period');
+ choose('accounting');assert.equal(els.resolved.textContent,'P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026 · shift 2 only');
  shift('all');
  // the steppers move by the period, to the first production day of the next or previous window; the address is the new anchor's scope address
  choose('week');next();

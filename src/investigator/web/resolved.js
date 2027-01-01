@@ -15,7 +15,7 @@ const Resolved=(()=>{
  const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
  const MONTH=['January','February','March','April','May','June','July','August','September','October','November','December'];
- const SHIFT_HOURS={1:'07:00–15:00',2:'15:00–23:00',3:'23:00–07:00'};
+ const SHIFT_HOURS={1:'07:00–15:00',2:'15:00–23:00',3:'23:00–07:00 next day'};   // shift 3 ends on the next calendar day
  const NOUN={day:'production day',week:'week',month:'month',accounting:'period'};
  const utc=s=>new Date(s+'T00:00:00Z'), iso=d=>d.toISOString().slice(0,10), add=(d,n)=>new Date(d.getTime()+n*86400000);
  const weekday=d=>(d.getUTCDay()+6)%7;   // Monday 0 … Sunday 6, as Python's date.weekday()
@@ -108,7 +108,7 @@ const Resolved=(()=>{
  //   Month    August 2026 · 21 production days                 | compared with the previous month, July 2026
  //   4-4-5    P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026  | compared with the previous period, P12 FY26 · Mon 29 Jun – Fri 31 Jul
  // A window that runs past the data says how much of it the data holds ("3 of 5 production days in the data"); under a
- // window one shift reads "shift 2 only, across the week".
+ // week or a month one shift reads "shift 2 only, across the week", under a 4-4-5 period "shift 2 only".
  function line(cal,s){
   const r=resolve(cal,s.day,s.period); if(!r)return {text:'',compare:''};
   const d=utc(s.day), a=r.first_production_day?utc(r.first_production_day):utc(r.start), b=r.last_production_day?utc(r.last_production_day):utc(r.end);
@@ -116,7 +116,7 @@ const Resolved=(()=>{
   if(s.period==='day')parts.push(dayWords(d),who(s));
   else if(s.period==='week')parts.push(range(a,b),count(r.production_days,r.in_data),only||`${r.in_data*cal.shifts} shifts`);
   else if(s.period==='month'){ parts.push(`${MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`,count(r.production_days,r.in_data)); if(only)parts.push(only); }
-  else { parts.push(`P${r.fiscal.number} ${r.fiscal.fy}`,`${r.fiscal.weeks} weeks`,range(a,b,{full:true})); if(r.in_data!==r.production_days)parts.push(count(r.production_days,r.in_data)); if(only)parts.push(only); }
+  else { parts.push(`P${r.fiscal.number} ${r.fiscal.fy}`,`${r.fiscal.weeks} weeks`,range(a,b,{full:true})); if(r.in_data!==r.production_days)parts.push(count(r.production_days,r.in_data)); if(only)parts.push(`shift ${s.shift} only`); }   // the line names the period and its weeks first: "across the period" would repeat it, and the longest line (a period past the data, one shift) keeps to two lines at 390 px
   return {text:parts.join(' · '),compare:compareLine(cal,r,b)};
  }
  function compareLine(cal,r,shownEnd){

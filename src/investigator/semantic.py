@@ -801,7 +801,7 @@ def ytd_label(start, end, mdl=None):
 
 
 def to_date_label(period, start, end):
-    """`Period to date, 4-4-5 P2 (4 weeks), 2026-08-31 to 2026-09-14`: the window's name, the period it is part of, its dates."""
+    """`Period to date, 4-4-5 P2 FY27 (4 weeks), 2026-08-31 to 2026-09-14`: the window's name, the period it is part of, its dates."""
     from .record_store import fiscal_bounds
     return f'{TO_DATE_LABELS[period]}, {fiscal_bounds(start)[2]}, {start.isoformat()} to {end.isoformat()}'
 
