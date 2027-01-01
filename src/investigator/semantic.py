@@ -1561,6 +1561,15 @@ def _plain(value):
     return value
 
 
+def _against(window, previous):
+    """The previous window as the Read-as line names it (shapes.read_as): a 4-4-5 period against the one before it names the
+    calendar once ("4-4-5 P2 FY27 (4 weeks) … against P1 FY27 (4 weeks) …"), so the line keeps to the owner's forty words now
+    that a period carries its fiscal year (the coordinator's review of PR #197, fix 1). The words are the tool's: `against`."""
+    if not previous or not str(window.get('label', '')).startswith('4-4-5 ') or not str(previous.get('label', '')).startswith('4-4-5 '):
+        return previous
+    return {**previous, 'against': previous['label'][len('4-4-5 '):]}
+
+
 def _label(mdl, dim, value):
     from .record_store import WEEKDAYS, fiscal_bounds
     if value is None:
@@ -1722,7 +1731,7 @@ def run(query, store, rates=None, mdl=None):
             'filters': [{'dimension': d, 'label': mdl.dimensions[d]['label'], 'value': _plain(v), 'text': _label(mdl, d, v)}
                         for d, v in query.filters.items()],
             'filter_text': _scope_text(mdl, query) or None, 'query': query.to_arguments(),
-            'window': window, 'previous_window': previous, 'shift': query.shift,
+            'window': window, 'previous_window': _against(window, previous), 'shift': query.shift,
             'dataset_version': store.content_hash, 'coverage': window['coverage'] if not previous else
             ('complete' if window['coverage'] == previous['coverage'] == 'complete' else 'unavailable' if window['coverage'] == 'unavailable' else 'partial'),
             'excluded_records': [], 'rows': rows, 'groups': groups, 'rows_shown': len(rows),
