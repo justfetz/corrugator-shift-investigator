@@ -49,9 +49,9 @@ const Resolved=(()=>{
   return [d,d];
  }
  // The window before it: the same kind of window ending the day before (record_store.previous_window). A day's is the
- // production weekday before it.
+ // production weekday before it (resolve calls this only with the calendar).
  function before(cal,start,period){
-  if(period==='day'){ let p=add(start,-1); const days=cal?cal.weekdays:new Set([0,1,2,3,4]); for(let i=0;i<7&&!days.has(weekday(p));i++)p=add(p,-1); return [p,p]; }
+  if(period==='day'){ let p=add(start,-1); for(let i=0;i<7&&!cal.weekdays.has(weekday(p));i++)p=add(p,-1); return [p,p]; }
   if(period==='week')return [add(start,-7),add(start,-3)];
   return span(cal,add(start,-1),period);
  }
