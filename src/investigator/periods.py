@@ -12,15 +12,17 @@ from datetime import date, timedelta
 import time
 from uuid import uuid4
 from . import targets
-from .record_store import FISCAL_START, default_store, fiscal_bounds, fiscal_period, shift_note
+from .record_store import FISCAL_START, FISCAL_WEEKS, default_store, fiscal_bounds, fiscal_period, previous_window, shift_note
 from .records import stop_label
 
 ACCOUNTING_445_START = FISCAL_START  # shared with the period tools: one 4-4-5 calendar in the app
+PRODUCTION_WEEKDAYS = (0, 1, 2, 3, 4)   # Monday to Friday (date.weekday()): weekends are plant-down, never missing data
+SHIFTS_PER_DAY = 3
 
 
 def weekdays(start, end):
     """Production (Mon-Fri) dates from start to end inclusive."""
-    return [start+timedelta(days=n) for n in range((end-start).days+1) if (start+timedelta(days=n)).weekday() < 5]
+    return [start+timedelta(days=n) for n in range((end-start).days+1) if (start+timedelta(days=n)).weekday() in PRODUCTION_WEEKDAYS]
 
 
 def accounting_window(anchor):
@@ -41,13 +43,67 @@ def window(day, period, first, last):
         return start, end, previous, 'Production week (Mon-Fri)'
     if period == 'accounting':
         start, end, previous, number, weeks = accounting_window(anchor)
-        return start, end, previous, fiscal_bounds(anchor)[2]   # "4-4-5 P2 (4 weeks)"; a prior year's period says so
+        return start, end, previous, fiscal_bounds(anchor)[2]   # "4-4-5 P2 FY27 (4 weeks)", the rail's name for it
     start = anchor.replace(day=1)
     next_month = (start.replace(day=28)+timedelta(days=4)).replace(day=1)
     end = next_month-timedelta(days=1)
     old_end = start-timedelta(days=1)
     old_start = old_end.replace(day=1)
     return start, end, (old_start, old_end), 'Calendar month'
+
+
+# ------------------------------------------------------------------ the rail's resolved window (issue #87)
+# The page's Looking at rail says which days its selection means: the week, the month or the 4-4-5 period that holds the
+# anchor day, the window before it, and how many of their production days the data holds. It says so in the browser,
+# with arithmetic on /api/config (web/resolved.js), so a control change needs no request. The rule stays here: the
+# client reads its parameters from `client_calendar` and tests/test_resolved.py holds it to `resolve` on random anchors.
+
+def fiscal_year_label(moment):
+    """'FY27': the 4-4-5 year holding `moment`, named by the calendar year its last day falls in (the year from Monday
+    3 August 2026 ends on Sunday 1 August 2027). The one naming rule: the rail (web/resolved.js) and every tool's window
+    label (record_store.fiscal_bounds) name a year by it."""
+    year = fiscal_period(moment)[2]
+    last = FISCAL_START + timedelta(weeks=4 * sum(FISCAL_WEEKS) * (year + 1)) - timedelta(days=1)
+    return f'FY{last.year % 100:02d}'
+
+
+def client_calendar():
+    """What web/resolved.js needs to resolve a selection as `resolve` does, served in /api/config's `calendar`: the 4-4-5
+    year's first Monday and its quarters' weeks, the production weekdays (date.weekday(), Monday 0) and the shifts a
+    production day holds. The data's days are /api/config's `days`."""
+    return {'fiscal_start': FISCAL_START.isoformat(), 'fiscal_weeks': list(FISCAL_WEEKS),
+            'production_weekdays': list(PRODUCTION_WEEKDAYS), 'shifts_per_day': SHIFTS_PER_DAY}
+
+
+def resolve(day, period, days):
+    """The window a Period control resolves `day` to, as data: `period` is the control's (day, week, month, accounting)
+    and `days` the data's production days in order. The window and the one before it are `window`'s (a day's is the
+    production day before it, record_store.previous_window's), each with its production days in the calendar and in
+    the data; a 4-4-5 period carries its number, weeks and fiscal year. web/resolved.js `resolve` returns the same record."""
+    anchor = date.fromisoformat(day)
+    first, last = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
+    if period == 'day':
+        start = end = anchor
+        previous = previous_window('day', anchor, anchor)
+    else:
+        start, end, previous, _ = window(day, period, first, last)
+    held = set(days)
+    def part(a, b):
+        calendar = [d.isoformat() for d in weekdays(a, b)]
+        return calendar, [d for d in calendar if d in held]
+    now, now_held = part(start, end)
+    before, before_held = part(*previous)
+    def fiscal(moment):
+        _, _, year, number, weeks = fiscal_period(moment)
+        return {'number': number, 'weeks': weeks, 'year': year, 'fy': fiscal_year_label(moment)}
+    return {'period': period, 'anchor': day, 'start': start.isoformat(), 'end': end.isoformat(),
+            'previous_start': previous[0].isoformat(), 'previous_end': previous[1].isoformat(),
+            'production_days': len(now), 'in_data': len(now_held),
+            'first_production_day': now[0] if now else None, 'last_production_day': now[-1] if now else None,
+            'previous_production_days': len(before), 'previous_in_data': len(before_held),
+            'previous_first_production_day': before[0] if before else None, 'previous_last_production_day': before[-1] if before else None,
+            'fiscal': fiscal(anchor) if period == 'accounting' else None,
+            'previous_fiscal': fiscal(previous[0]) if period == 'accounting' else None}
 
 
 SHIFT_SECONDS = 28800   # the daily KPI tool's fixed eight-hour denominator (analysis.get_shift_kpis)

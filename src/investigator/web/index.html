@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><script src="/theme.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><title>Corrugator Shift Investigator</title><link rel="stylesheet" href="/style.css"><script src="/trail.js" defer></script><script src="/money.js" defer></script><script src="/app.js" defer></script></head>
+<html lang="en"><head><script src="/theme.js"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><title>Corrugator Shift Investigator</title><link rel="stylesheet" href="/style.css"><script src="/trail.js" defer></script><script src="/money.js" defer></script><script src="/resolved.js" defer></script><script src="/app.js" defer></script></head>
 <body class="shell-page">
 <header class="app"><div class="wrap">
 <div class="brand"><a class="home" href="https://justfetz.github.io/">← jason fetzer</a><b>Corrugator Shift Investigator</b><span class="badge" id="mode-badge">Synthetic data / Offline planner</span></div>
@@ -15,14 +15,15 @@
 <button type="button" id="rail-close" class="secondary rail-close">Close</button>
 <section class="panel" aria-label="Investigation scope">
 <h2 class="panel-title">Looking at</h2>
-<div class="field"><span class="field-label" id="day-label">Production day</span><div class="day-picker"><button type="button" id="day-prev" class="step" aria-label="Previous production day">‹</button><input id="day" type="date" required aria-labelledby="day-label"><button type="button" id="day-next" class="step" aria-label="Next production day">›</button></div></div>
+<div class="field"><span class="field-label" id="day-label">Day</span><div class="day-picker"><button type="button" id="day-prev" class="step" aria-label="Previous production day">‹</button><input id="day" type="date" required aria-labelledby="day-label"><button type="button" id="day-next" class="step" aria-label="Next production day">›</button></div></div>
 <p id="day-note" class="day-note" role="alert" hidden></p>
 <div class="field"><span class="field-label" id="shift-label">Shift</span><div class="seg" id="shift-seg" role="group" aria-labelledby="shift-label"></div>
 <select id="shift" hidden aria-hidden="true" tabindex="-1"><option value="1">1st / 07:00-15:00</option><option value="2">2nd / 15:00-23:00</option><option value="3">3rd / 23:00-07:00</option></select>
-<select id="scope" hidden aria-hidden="true" tabindex="-1"><option value="shift">One shift / 8 hours</option><option value="day">All shifts / full 24-hour day</option></select></div>
-<div class="field"><span class="field-label" id="period-label">Window</span><div class="seg" id="period-seg" role="group" aria-labelledby="period-label"></div>
-<select id="period" hidden aria-hidden="true" tabindex="-1"><option value="day">Production day</option><option value="week">Week ending on date</option><option value="month">Calendar month</option><option value="accounting">4-4-5 accounting period</option></select></div>
-<p id="scope-help" class="scope-sentence" aria-live="polite"></p>
+<select id="scope" hidden aria-hidden="true" tabindex="-1"><option value="shift">One shift / 8 hours</option><option value="day">All shifts</option></select></div>
+<div class="field"><span class="field-label" id="period-label">Period</span><div class="seg" id="period-seg" role="group" aria-labelledby="period-label"></div>
+<select id="period" hidden aria-hidden="true" tabindex="-1"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="accounting">4-4-5</option></select></div>
+<p id="resolved" class="resolved-line" aria-live="polite"></p>
+<p id="resolved-compare" class="resolved-compare"></p>
 </section>
 <section class="panel asks" aria-label="Canned questions">
 <h2 class="panel-title">Ask in one click</h2>
@@ -48,6 +49,7 @@
 </details>
 </aside>
 <main>
+<p id="looking" class="looking"></p>
 <div class="composer"><button type="button" id="new-pill" class="new-pill" hidden aria-label="Jump to the newest answer">↓ new</button>
 <form id="ask" class="askbar"><label for="question" class="sr-only">Ask about a shift</label><textarea id="question" rows="1" maxlength="2000" autocomplete="off" enterkeyhint="send" aria-describedby="ask-keys" placeholder="Ask about this shift: speed, downtime, waste, setups, orders, notes"></textarea><span id="ask-keys" class="sr-only">Enter sends, Shift+Enter starts a new line, slash focuses this box from anywhere.</span><span id="status" role="status">Ready / no API costs</span><button id="submit" type="submit">Ask</button><button id="analyst" class="secondary analyst" type="button" hidden title="A model picks the tools and writes the interpretation; every number still comes from the queries"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg>Ask the analyst</button><button id="rail-toggle" class="secondary rail-toggle" type="button" aria-expanded="false" aria-controls="rail">Questions</button></form></div>
 <div id="transcript" class="transcript" role="region" aria-label="Answers, oldest first; the newest is at the bottom">

@@ -325,12 +325,12 @@ def test_the_oracle_is_beside_the_compiled_statements_and_the_score_names_its_fi
 
 
 def test_the_terms_are_defined_from_the_code(page, store):
-    """Item 7: the Window control's choices (web/app.js), the 4-4-5 period (record_store's calendar), lever and anchor, and the kinds
+    """Item 7: the Period control's choices (web/app.js), the 4-4-5 period (record_store's calendar), lever and anchor, and the kinds
     the store counts planned maintenance and a power outage under, read from its table."""
     from investigator.record_store import fiscal_period
     from datetime import date
     text = text_of(page)
-    assert 'the Window control on Day. The Window control picks the span' in text and '4-4-5 the 4-4-5 period' in text
+    assert 'the Period control on Day. The Period control picks the span' in text and '4-4-5 the 4-4-5 period' in text
     start, end, _, number, _ = fiscal_period(date.fromisoformat(SCORE_DAY))
     assert f'is in P{number}, {start.strftime("%A %-d %B")} to {end.strftime("%A %-d %B %Y")}' in text, 'its own dates, Monday to Sunday'
     assert 'its anchor a day inside it' in text and 'lever says who controls the figure' in text and 'Scheduled is schedule-driven' in text

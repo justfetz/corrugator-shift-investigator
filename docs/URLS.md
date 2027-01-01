@@ -281,7 +281,7 @@ An unknown parameter, a repeated `day`, `from`, `to`, `weekday` or `page`, a val
 
 ## What the browser does
 
-The page opens at the landing address `/` redirects to (above), and holds no day of its own: a page whose address the controls cannot read opens on `/api/config`'s `landing`. Under Week, Month or 4-4-5 the day field is disabled and its label names the window; ‹ › push the scope address of the previous or next window, named by its first production day (`/corr/1/month/2026-09-01`), while under Day they step one production day (issue #137).
+The page opens at the landing address `/` redirects to (above), and holds no day of its own: a page whose address the controls cannot read opens on `/api/config`'s `landing`. Under Week, Month or 4-4-5 the day field is disabled and labelled Anchor day, and the resolved line under the Period control names the window (issue #87); ‹ › push the scope address of the previous or next window, named by its first production day (`/corr/1/month/2026-09-01`), while under Day they step one production day (issue #137). The resolved line is the human reading of the path: it adds nothing to the grammar.
 
 `app.js` sends an offline question as `GET /q…` with `Accept: application/json`, follows the redirect,
 renders the answer, remembers it under its `url`, and pushes that URL with `history.pushState`; a

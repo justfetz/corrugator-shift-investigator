@@ -136,7 +136,7 @@ def test_a_yearly_figure_comes_only_from_period_to_date(store):
     assert len({c['ptd_usd_per_year'] for c in cards}) == 1 and all(c['total_usd_per_year'] is None for c in cards)
     assert all(r['usd_per_year'] is None for c in cards for r in c['rows'])
     start, end, label = cost_model.ptd_window(store, DAY)
-    assert (start.isoformat(), end.isoformat(), label) == ('2026-08-31', DAY, '4-4-5 P2 to date through Mon 14 Sep')   # its end day (PR #168)
+    assert (start.isoformat(), end.isoformat(), label) == ('2026-08-31', DAY, '4-4-5 P2 FY27 to date through Mon 14 Sep')   # its end day (PR #168)
     ptd, usd = window_ledger(store, start, end)
     # the yearly base is the period to date's whole dollars, its cells' added up (the coordinator's review of 82c0994, item 2)
     cells, _, _ = cost_model.ledger_cells(store, start, end)
@@ -155,7 +155,7 @@ def test_a_yearly_figure_comes_only_from_period_to_date(store):
     first = cost_model.opportunities(store, {'period': 'month', 'anchor': DAY}, 1, rates())
     assert first['ptd_scope'] == 'shift 1' and first['total_usd_per_year'] < machine['total_usd_per_year'] / 2
     # 28 September opens P3: under a production week in, the rate reads P2 with it, never one day's
-    assert cost_model.ptd_window(store, '2026-09-28')[2] == '4-4-5 P2 and P3 to date through Mon 28 Sep'
+    assert cost_model.ptd_window(store, '2026-09-28')[2] == '4-4-5 P2 FY27 and P3 FY27 to date through Mon 28 Sep'
     assert cost_model.ptd_window(store, '2026-09-28')[0] == date(2026, 8, 31)
 
 
@@ -368,10 +368,10 @@ def test_no_yearly_figure_from_fewer_than_five_production_days(store):
 
 
 def test_the_period_to_date_names_its_end_day(store):
-    """The coordinator's default on PR #168: "4-4-5 P2 to date through Mon 14 Sep", so a day and its week never state two
+    """The coordinator's default on PR #168: "4-4-5 P2 FY27 to date through Mon 14 Sep", so a day and its week never state two
     yearly figures under one label."""
-    assert cost_model.ptd_window(store, DAY)[2] == '4-4-5 P2 to date through Mon 14 Sep'
-    assert cost_model.ptd_window(store, '2026-09-18')[2] == '4-4-5 P2 to date through Fri 18 Sep'
+    assert cost_model.ptd_window(store, DAY)[2] == '4-4-5 P2 FY27 to date through Mon 14 Sep'
+    assert cost_model.ptd_window(store, '2026-09-18')[2] == '4-4-5 P2 FY27 to date through Fri 18 Sep'
 
 
 def test_no_money_note_carries_a_dollar_figure():
@@ -640,11 +640,11 @@ def test_the_formula_line_states_its_cents_and_what_its_row_prints():
 def test_the_period_to_date_ends_on_its_last_production_day(store):
     """The review's item 4: P2 to date read "through Fri 25 Sep" on the day card and "through Sun 27 Sep" on the period card,
     and February 2026's one period to date three ways. The label names the last production day on or before `through`."""
-    assert cost_model.ptd_window(store, '2026-09-27')[1:] == (date(2026, 9, 25), '4-4-5 P2 to date through Fri 25 Sep')
+    assert cost_model.ptd_window(store, '2026-09-27')[1:] == (date(2026, 9, 25), '4-4-5 P2 FY27 to date through Fri 25 Sep')
     labels = {cost_model.ptd_window(store, d)[2] for d in ('2026-02-27', '2026-02-28', '2026-03-01')}
-    assert labels == {'4-4-5 P7 of the prior year to date through Fri 27 Feb'}
+    assert labels == {'4-4-5 P7 FY26 to date through Fri 27 Feb'}
     period = cost_model.opportunities(store, {'period': 'fiscal', 'anchor': '2026-09-14'}, None, rates())
-    assert (period['ptd_through'], period['ptd_label']) == ('2026-09-25', '4-4-5 P2 to date through Fri 25 Sep')
+    assert (period['ptd_through'], period['ptd_label']) == ('2026-09-25', '4-4-5 P2 FY27 to date through Fri 25 Sep')
 
 
 @pytest.mark.parametrize('text', ['', 'paper:47.5,hour:1450,margin:40,trim:2.75', 'paper:99999.99,margin:0.01', 'hour:1'])

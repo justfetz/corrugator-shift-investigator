@@ -14,10 +14,14 @@ const elements=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[
 Object.assign(elements.day,{value:'2026-09-14'});elements.period.value='day';elements.shift.value='2';elements.scope.value='shift';elements.mode.value='offline';
 const document={getElementById:id=>{assert.ok(elements[id],`Unknown control ${id}`);return elements[id];},createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[]};
 const context={document,fetch:async()=>({ok:true,json:async()=>({days:['2026-09-01','2026-09-30'],token:'test',landing:{day:'2026-09-30',shift:2,url:'/corr/1/day/2026-09-30/shift/2'},evals:{badge:'160/160 golden · 12 ms p50',ran_at:'2026-11-09T19:21Z',commit:'abc1234'}})}),window:{addEventListener(){}},console,setTimeout,URL,URLSearchParams,Blob,AbortController};
-vm.createContext(context);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),context);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),context);   // trail.js first, as index.html loads them
-vm.runInContext('updateScope()',context);assert.equal(elements['scope-help'].textContent,'Monday 14 Sep 2026 · shift 2 · 15:00–23:00 · compared with Friday 11 Sep');
-elements.scope.value='day';vm.runInContext('updateScope()',context);assert.match(elements['scope-help'].textContent,/all three shifts · 24 hours from 07:00 · compared with Friday 11 Sep/);
-elements.scope.value='shift';vm.runInContext('updateScope()',context);assert.match(elements['scope-help'].textContent,/shift 2/);
+vm.createContext(context);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),context);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),context);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),context);   // trail.js and resolved.js first, as index.html loads them
+// the resolved line under the Period control (issue #87): empty until /api/config has loaded, then the selection's days
+vm.runInContext('config=undefined;updateScope()',context);assert.equal(elements.resolved.textContent,'');assert.equal(elements['resolved-compare'].textContent,'');
+const CALENDAR=JSON.parse(fs.readFileSync('tests/ui_fixtures/config_calendar.json','utf8'));   // the calendar and days of the server's /api/config (tests/test_resolved.py)
+vm.runInContext(`config=${JSON.stringify({...CALENDAR,token:'test'})}`,context);
+vm.runInContext('updateScope()',context);assert.equal(elements.resolved.textContent,'Mon 14 Sep 2026 · shift 2 (15:00–23:00)');assert.equal(elements['resolved-compare'].textContent,'compared with the previous production day, Fri 11 Sep');assert.equal(elements.looking.textContent,'Looking at shift 2 on Mon 14 Sep 2026');
+elements.scope.value='day';vm.runInContext('updateScope()',context);assert.equal(elements.resolved.textContent,'Mon 14 Sep 2026 · all three shifts');assert.equal(elements.looking.textContent,'Looking at all shifts on Mon 14 Sep 2026');
+elements.scope.value='shift';vm.runInContext('updateScope()',context);assert.match(elements.resolved.textContent,/shift 2/);
 elements.mode.value='openai';vm.runInContext('updateScope()',context);assert.equal(elements['key-label'].hidden,false);
 // A week, month or 4-4-5 period keeps the question box, the agent select and the live key: the period tools answer
 // questions about the selected window; the deterministic report moves to its own button.
@@ -69,27 +73,46 @@ assert.equal(elements.heatmaps.children[0].children.find(e=>e.className==='heatm
 vm.runInContext('reset()',context);assert.equal(elements['card-foot'].hidden,true);assert.equal(elements.tables.children.length,0);   // no answer, no exports: the footer is hidden, never a disabled button
 assert.equal(elements.heatmaps.children.length,0);
 
-// ---- Scope sentence: the plain-English read-back for each period, with the comparison base or its absence.
+// ---- The resolved line (issue #87): each period's window in words, with what the answer compares with or its absence.
 const days=['2026-08-03','2026-08-04','2026-09-11','2026-09-14','2026-09-30'];
-const sentence=state=>vm.runInContext(`scopeSentence(${JSON.stringify(state)})`,context);
-assert.equal(sentence({day:'2026-09-14',period:'day',shift:2,scope:'shift',days,first_day:'2026-08-03'}),'Monday 14 Sep 2026 · shift 2 · 15:00–23:00 · compared with Friday 11 Sep');
-assert.equal(sentence({day:'2026-09-14',period:'day',shift:3,scope:'day',days,first_day:'2026-08-03'}),'Monday 14 Sep 2026 · all three shifts · 24 hours from 07:00 · compared with Friday 11 Sep');
-assert.equal(sentence({day:'2026-09-14',period:'week',shift:1,scope:'shift',days,first_day:'2026-08-03'}),'Week of Mon 14 – Fri 18 Sep 2026 · shift 1 · compared with the week of Mon 7 – Fri 11 Sep 2026');
-assert.equal(sentence({day:'2026-09-02',period:'week',shift:1,scope:'day',days,first_day:'2026-08-03'}),'Week of Mon 31 Aug – Fri 4 Sep 2026 · all three shifts · compared with the week of Mon 24 – Fri 28 Aug 2026');
-assert.equal(sentence({day:'2026-09-14',period:'month',shift:2,scope:'shift',days,first_day:'2026-08-03'}),'September 2026 · shift 2 · compared with August 2026');
-assert.match(sentence({day:'2026-08-05',period:'month',shift:2,scope:'shift',days,first_day:'2026-08-03'}),/^August 2026 · shift 2 · no earlier month in the store/);
-assert.match(sentence({day:'2026-08-03',period:'day',shift:2,scope:'shift',days,first_day:'2026-08-03'}),/first day in the store/);
-assert.match(sentence({day:'2026-08-03',period:'week',shift:2,scope:'shift',days,first_day:'2026-08-03'}),/no earlier week in the store/);
-assert.match(sentence({day:'2026-09-14',period:'accounting',shift:2,scope:'shift',days,first_day:'2026-08-03'}),/^4-4-5 accounting period containing Monday 14 Sep 2026 · shift 2/);
+const resolvedLine=state=>vm.runInContext(`Resolved.line(Resolved.calendar(${JSON.stringify(CALENDAR)}),${JSON.stringify(state)})`,context);
+const lineOf=(day,period,scope,shift)=>{ const r=resolvedLine({day,period,scope,shift}); return [r.text,r.compare]; };
+assert.deepEqual(lineOf('2026-09-14','day','shift',2),['Mon 14 Sep 2026 · shift 2 (15:00–23:00)','compared with the previous production day, Fri 11 Sep']);
+assert.deepEqual(lineOf('2026-09-14','day','day',3),['Mon 14 Sep 2026 · all three shifts','compared with the previous production day, Fri 11 Sep']);
+assert.deepEqual(lineOf('2026-09-14','week','shift',1),['Mon 14 – Fri 18 Sep 2026 · 5 production days · shift 1 only, across the week','compared with the previous week, Mon 7 – Fri 11 Sep']);
+assert.deepEqual(lineOf('2026-09-02','week','day',1),['Mon 31 Aug – Fri 4 Sep 2026 · 5 production days · 15 shifts','compared with the previous week, Mon 24 – Fri 28 Aug']);
+assert.deepEqual(lineOf('2026-09-14','month','shift',2),['September 2026 · 22 production days · shift 2 only, across the month','compared with the previous month, August 2026']);
+assert.deepEqual(lineOf('2025-01-15','month','shift',2),['January 2025 · 23 production days · shift 2 only, across the month','no earlier month in the data: nothing to compare with']);
+assert.deepEqual(lineOf('2025-01-01','day','shift',2),['Wed 1 Jan 2025 · shift 2 (15:00–23:00)','no earlier production day in the data: nothing to compare with']);
+assert.deepEqual(lineOf('2025-01-02','week','shift',2)[1],'no earlier week in the data: nothing to compare with');
+assert.deepEqual(lineOf('2026-09-14','accounting','shift',2),['P2 FY27 · 4 weeks · Mon 31 Aug – Fri 25 Sep 2026 · shift 2 only','compared with the previous period, P1 FY27 · Mon 3 Aug – Fri 28 Aug']);
+assert.deepEqual(lineOf('2026-01-05','week','day',2),['Mon 5 – Fri 9 Jan 2026 · 5 production days · 15 shifts','compared with the previous week, Mon 29 Dec 2025 – Fri 2 Jan 2026']);   // a previous window in another year names it
+assert.deepEqual(lineOf('2026-09-30','week','day',2),['Mon 28 Sep – Fri 2 Oct 2026 · 3 of 5 production days in the data · 9 shifts','compared with the previous week, Mon 21 – Fri 25 Sep']);   // the data ends on the Wednesday
+// shift 3 runs past midnight: its hours say so (the coordinator's review of PR #197, fix 3)
+assert.equal(lineOf('2026-09-14','day','shift',3)[0],'Mon 14 Sep 2026 · shift 3 (23:00–07:00 next day)');
+// At 390 px the resolved line fits on two lines (issue #87; the coordinator's review of PR #197, fix 2): a length budget over
+// every anchor, period and shift of the golden calendar and of one whose data ends inside a 4-4-5 period that crosses a
+// year (as the live window does on 31 Dec 2026), so every coverage (whole, past the data's first day, past its last) is in
+// it. 110 characters of these lines wrap to two lines of the 336 px rail sheet at 12 px in headless Chromium; the PR body
+// has the measurement of the longest.
+{const LINE_BUDGET=110, weekdayList=(a,b)=>{const out=[];for(let d=new Date(a+'T00:00:00Z');d<=new Date(b+'T00:00:00Z');d=new Date(d.getTime()+864e5))if(d.getUTCDay()%6)out.push(d.toISOString().slice(0,10));return out;};
+ let worst={length:0};
+ for(const days of [CALENDAR.days,weekdayList('2025-01-01','2026-12-31')]){
+  const cal=JSON.stringify({calendar:CALENDAR.calendar,days});
+  const longest=vm.runInContext(`(()=>{const c=Resolved.calendar(${cal});let w='';for(const day of c.days)for(const period of ['day','week','month','accounting'])for(const [scope,shift] of [['day',2],['shift',1],['shift',2],['shift',3]]){const t=Resolved.line(c,{day,period,scope,shift}).text;if(t.length>w.length)w=t;}return w;})()`,context);
+  if(longest.length>worst.length)worst=longest;
+ }
+ assert.ok(worst.length<=LINE_BUDGET,`the longest resolved line is ${worst.length} characters, over the two-line budget of ${LINE_BUDGET}: ${worst}`);
+ assert.equal(worst,'P6 FY25 · 5 weeks · Mon 30 Dec 2024 – Fri 31 Jan 2025 · 23 of 25 production days in the data · shift 1 only');}   // the data's first 4-4-5 period, one shift: no fact dropped
 
 // ---- Weekend rejection: the reason names the weekday, the accepted day is restored, the note is shown.
 assert.match(vm.runInContext(`dayRejection('2026-09-12',${JSON.stringify(days)})`,context),/^Saturday 12 Sep 2026 is a Saturday: the plant is down at weekends.*Monday to Friday, 3 Aug 2026 to 30 Sep 2026/);
 assert.match(vm.runInContext(`dayRejection('2026-10-05',${JSON.stringify(days)})`,context),/outside the record store/);
 assert.equal(vm.runInContext(`dayRejection('2026-09-14',${JSON.stringify(days)})`,context),null);
-vm.runInContext(`config={days:${JSON.stringify(days)},first_day:'2026-08-03',last_day:'2026-09-30',token:'t'};acceptedDay='2026-09-14'`,context);
+vm.runInContext(`config={days:${JSON.stringify(days)},first_day:'2026-08-03',last_day:'2026-09-30',token:'t',calendar:${JSON.stringify(CALENDAR.calendar)}};acceptedDay='2026-09-14'`,context);
 elements.day.value='2026-09-13';const rejection=elements.day.events.change();
 assert.match(rejection,/Sunday 13 Sep 2026 is a Sunday/);assert.equal(elements.day.value,'2026-09-14');assert.equal(elements['day-note'].hidden,false);assert.equal(elements['day-note'].textContent,rejection);
-elements.day.value='2026-09-11';assert.equal(elements.day.events.change(),null);assert.equal(elements['day-note'].hidden,true);assert.match(elements['scope-help'].textContent,/^Friday 11 Sep 2026/);
+elements.day.value='2026-09-11';assert.equal(elements.day.events.change(),null);assert.equal(elements['day-note'].hidden,true);assert.match(elements.resolved.textContent,/^Fri 11 Sep 2026/);
 elements.day.value='2026-09-14';elements.day.events.change();
 
 // ---- Segmented buttons mirror the hidden selects; the canned questions are a short list plus "More questions".
@@ -203,7 +226,7 @@ vm.runInContext(`message('Investigator',['Shift 2: 600 ft/min.','Shift 2, ST1 - 
 const msg=elements.messages.children[0];
 assert.equal(msg.children.length,4);   // label, paragraph, one note group, paragraph
 assert.equal(msg.children[2].className,'note-group');assert.equal(msg.children[2].children[0].textContent,'2 reported notes (synthetic, unverified — observations, not causes)');
-console.log('UI unit checks passed: scope sentence, weekend rejection, segments, chip groups, KPI tiles, charts, trail row, note folding, heatmap, PDF state.');
+console.log('UI unit checks passed: resolved line, weekend rejection, segments, chip groups, KPI tiles, charts, trail row, note folding, heatmap, PDF state.');
 
 // ---- issue #33: with a frame scheduler, tables and charts paint before the trace is built; a newer answer cancels a stale trace.
 {
@@ -592,15 +615,15 @@ const issue63=issue17.then(async()=>{
  await tick();assert.equal(bodies.length,2);                                   // the third waits for the second: one request at a time, so each carries the session the last one left
  assert.deepEqual(bodies[1].after,['/corr/1/day/2026-09-14/shift/2?measure=m1']);   // the thread continues the conversation: the prior view rides as after=
  assert.equal(card.className,'card answer skeleton');assert.equal(elements['card-title'].textContent,'Dry-end waste');
- assert.deepEqual(earlier.children.map(l=>l.children[0].children.map(text)),[['Speed to target','Shift 2 · asking…'],['Why was this shift slow?','Shift 2 · 93 ms']]);
+ assert.deepEqual(earlier.children.map(l=>l.children[0].children.map(text)),[['Speed to target','Shift 2 · Mon 14 Sep 2026 · asking…'],['Why was this shift slow?','Shift 2 · Mon 14 Sep 2026 · 93 ms']]);
  assert.deepEqual(disabled(),[]);
  wall=1200;gates[1].ok();await tick();
  assert.equal(bodies.length,3);assert.deepEqual(bodies[2].after,['/corr/1/day/2026-09-14/shift/2?measure=m1','/corr/1/day/2026-09-14/shift/2?measure=m2']);assert.deepEqual(bodies.map(b=>b.mode),['offline','offline','offline']);   // a canned question never calls a model, whatever the agent select says
- assert.equal(card.className,'card answer skeleton');assert.equal(earlier.children[0].children[0].children[1].textContent,'Shift 2 · 107 ms');   // the collapsed line fills in while the open card is still out
+ assert.equal(card.className,'card answer skeleton');assert.equal(earlier.children[0].children[0].children[1].textContent,'Shift 2 · Mon 14 Sep 2026 · 107 ms');   // the collapsed line fills in while the open card is still out
  wall=1300;gates[2].ok();await tick();
  assert.equal(elements['card-title'].textContent,'Dry-end waste');assert.equal(card.className,'card answer');
  assert.ok(walk(elements.messages).some(e=>e.textContent==='Shift 2 answer 3.'));   // each card keeps its own answer, whatever order they landed in
- assert.deepEqual(earlier.children.map(l=>l.children[0].children.map(text)),[['Speed to target','Shift 2 · 107 ms'],['Why was this shift slow?','Shift 2 · 93 ms']]);   // newest on top
+ assert.deepEqual(earlier.children.map(l=>l.children[0].children.map(text)),[['Speed to target','Shift 2 · Mon 14 Sep 2026 · 107 ms'],['Why was this shift slow?','Shift 2 · Mon 14 Sep 2026 · 93 ms']]);   // newest on top
  assert.ok(earlier.children.every(l=>l.children[1].tag==='button'&&l.children[1].textContent==='Open'&&/^card earlier/.test(l.className)));
  assert.deepEqual(disabled(),[]);
 
@@ -695,7 +718,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  };
  // a fresh page with the window stubs: init() replaces the home address with the bare scope address and primes the tiles
  const ctx2={...context,fetch:fetch20,window:win,document:context.document,location,requestAnimationFrame:undefined};delete ctx2.requestAnimationFrame;
- vm.createContext(ctx2);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx2);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx2);
+ vm.createContext(ctx2);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx2);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx2);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx2);
  await new Promise(r=>setTimeout(r,80));
  assert.deepEqual(history,[['replace','/corr/1/day/2026-09-14/shift/2']]);
  assert.ok(fetched.some(f=>f[0]==='/corr/1/day/2026-09-14/shift/2.json?measure=kpis'&&f[1]==='application/json'),'the tiles are the kpis measure of the scope address: '+JSON.stringify(fetched));
@@ -771,7 +794,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  const win3={history:win.history,location:pasted,listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}};
  for(const [id,value] of [['day','2026-09-14'],['period','day'],['shift','2'],['scope','shift']])elements[id].value=value;elements.corrupt.checked=false;
  const ctx3={...context,fetch:fetch20,window:win3,location:pasted};delete ctx3.requestAnimationFrame;
- vm.createContext(ctx3);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx3);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx3);
+ vm.createContext(ctx3);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx3);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx3);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx3);
  await new Promise(r=>setTimeout(r,80));
  assert.deepEqual(fetched.map(f=>f[0]).filter(f=>f!=='/api/config'),['/corr/1/month/2026-09-15/shift/3?measure=waste&corrupt=1']);   // the address itself, as JSON; no priming, no push
  assert.equal(history.length,0);
@@ -807,7 +830,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   if(path==='/api/config')return {ok:true,status:200,json:async()=>({token:'t',machine:'1',days:['2026-09-14'],demo_guards:{max_turns:4,rate_limit_per_min:0}})};
   return {ok:true,status:200,json:async()=>answer('/corr/1/week/2026-09-14?measure=pareto')};};
  ctx4.fetch=context.fetch;
- vm.createContext(ctx4);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx4);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx4);
+ vm.createContext(ctx4);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx4);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx4);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx4);
  await new Promise(r=>setTimeout(r,80));
  assert.deepEqual(history,[['replace','/corr/1/week/2026-09-14?measure=pareto']]);
  assert.equal(elements['card-title'].textContent,'/corr/1/week/2026-09-14?measure=pareto');
@@ -937,7 +960,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   const doc={getElementById:id=>{assert.ok(els[id],`Unknown control ${id}`);return els[id];},createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[],addEventListener:(name,fn)=>{listeners[name]=fn;}};
   let gate; const ctx={document:doc,fetch:()=>new Promise(resolve=>{gate=()=>resolve({ok:true,status:200,json:async()=>JSON.parse(JSON.stringify(whySlow))});}),window:{addEventListener(){}},console,setTimeout,URL,URLSearchParams,Blob,AbortController,
    performance:{now:()=>wall},requestAnimationFrame:f=>frames.push(f),matchMedia:q=>({matches:reduced&&q==='(prefers-reduced-motion: reduce)'})};
-  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
+  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
   vm.runInContext(`config={days:['2026-09-11','2026-09-14'],first_day:'2026-09-11',token:'t',live_modes:[],demo_guards:{rate_limit_per_min:30}};acceptedDay='2026-09-14'`,ctx);
   const at=async ms=>{ wall=ms; const due=frames.splice(0); for(const f of due)f(); await new Promise(r=>setTimeout(r,0)); };   // advance the clock and run one frame
   return {els,ctx,listeners,at,setWall:ms=>{wall=ms;},open:()=>gate()};
@@ -1069,7 +1092,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   const win=location?{history:{pushState(s,_,u){const i=u.indexOf('?');location.pathname=i<0?u:u.slice(0,i);location.search=i<0?'':u.slice(i);},replaceState(){}},location,addEventListener(){}}:{addEventListener(){}};
   const ctx={document:doc,fetch,window:win,console,setTimeout,URL,URLSearchParams,Blob,AbortController,performance:{now:()=>wall},requestAnimationFrame:f=>frames.push(f)};
   if(store)ctx.sessionStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=String(v);},removeItem:k=>{delete store[k];}};
-  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
+  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
   for(let i=0;i<6;i++)await tick();   // init(): config, then the stored thread and the address
   return {els,ctx,store,listeners,requests,focused,
    hold:on=>{hold=on;}, release:async ms=>{ await tick(); if(ms!==undefined)wall=ms; for(const f of held.splice(0))f(); for(let i=0;i<4;i++)await tick(); },
@@ -1098,7 +1121,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.deepEqual(disabled(),[]);assert.equal(els.question.disabled,false);
  ask('Speed to target');
  const first=els.earlier.children[0], body1=first.children[2];
- assert.deepEqual(first.children[0].children.map(e=>e.textContent),['Why was this shift slow?','Shift 2 · 40 ms']);
+ assert.deepEqual(first.children[0].children.map(e=>e.textContent),['Why was this shift slow?','Shift 2 · Mon 14 Sep 2026 · 40 ms']);
  assert.equal(body1.className,'entry-body');assert.match(first.className,/^card earlier drawn/);
  assert.deepEqual(walk(body1).filter(e=>e.tag==='p'&&/^(Answer|Second)/.test(e.textContent)).map(e=>e.textContent),['Answer 1: shift 2 ran 616.2 ft/min against a 692.4 target.','Second paragraph of answer 1.'],'not collapsed: the whole answer, its reveal finished');
  assert.ok(walk(body1).some(e=>e.className==='metric')&&walk(body1).some(e=>e.className==='chart'),'its tiles and its chart moved up with it');
@@ -1181,7 +1204,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.equal(r.els['card-title'].textContent,'Bond or warp?','the addressed card is the open one, under its own title');assert.equal(r.els.card.className,'card answer');
  assert.deepEqual(r.els.earlier.children.map(l=>l.children[0].children[0].textContent),['Why was this shift slow?','How many setups?','Dry-end waste','Speed to target','Why was this shift slow?']);   // newest first in the DOM: oldest at the top on screen
  assert.ok(r.els.earlier.children.every(l=>/^card earlier drawn/.test(l.className)&&l.children[2].className==='entry-body'),'each comes back whole');
- assert.equal(r.els.earlier.children[4].children[0].children[1].textContent,'Shift 2 · 40 ms','the time it was first answered in');
+ assert.equal(r.els.earlier.children[4].children[0].children[1].textContent,'Shift 2 · Mon 14 Sep 2026 · 40 ms','the time it was first answered in');
  const offers=r.els.earlier.children.map(l=>walk(l.children[2]).some(e=>e.tag==='button'&&e.textContent==='Ask the analyst'));
  assert.deepEqual([offers[0],offers[4]],[true,false],'the analyst card comes back as the offline answer with the analyst button; its source keeps its asked state');
  // 13. Each replay counts against the visitor's rate limit: with 8 a minute, a reload fetches the newest 2 cards above the
@@ -1190,7 +1213,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.equal(lim.requests.filter(q=>q[1]!=='/api/config').length,3,JSON.stringify(lim.requests));
  const lines=lim.els.earlier.children;
  assert.deepEqual(lines.map(l=>[l.children[0].children[0].textContent,/\bdrawn\b/.test(l.className)]),[['Why was this shift slow?',true],['How many setups?',true],['Dry-end waste',false],['Speed to target',false],['Why was this shift slow?',false]]);
- assert.equal(lines[2].children[0].children[1].textContent,'Shift 2 · not reloaded: Open loads it');assert.equal(lines[2].children.length,2);
+ assert.equal(lines[2].children[0].children[1].textContent,'Shift 2 · Mon 14 Sep 2026 · not reloaded: Open loads it');assert.equal(lines[2].children.length,2);
  lines[3].children[1].events.click();for(let k=0;k<6;k++)await tick();
  assert.equal(lim.els['card-title'].textContent,'Speed to target');assert.equal(lim.els.card.className,'card answer');
  assert.equal(lim.requests.filter(q=>q[1]!=='/api/config').length,4);assert.ok(lim.requests.every(q=>q[1]!=='/api/ask'));
@@ -1339,7 +1362,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  };
  const doc={getElementById:id=>{assert.ok(els[id],`Unknown control ${id}`);return els[id];},createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[],addEventListener(){}};
  const ctx={document:doc,fetch:fetch31,window:win,location,console,setTimeout,URL,URLSearchParams,Blob,AbortController,sessionStorage:{store:{},getItem(k){return this.store[k]??null;},setItem(k,v){this.store[k]=String(v);},removeItem(k){delete this.store[k];}}};
- vm.createContext(ctx);for(const f of ['trail.js','money.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx);   // as index.html loads them
+ vm.createContext(ctx);for(const f of ['trail.js','money.js','resolved.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx);   // as index.html loads them
  const tick=()=>new Promise(r=>setTimeout(r,0));
  await tick();await tick();
  const textOf=e=>typeof e==='string'?e:(e.children&&e.children.length?e.children.map(textOf).join(''):(e.textContent||''));
@@ -1384,7 +1407,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  // date at this period's rate; everything recorded and the cost at standard beside it; "margin not set" is said in the rail
  const g=golden.input;
  assert.equal(textOf(line.children[0]),`≈ ${Money.money(S(g,'total_usd'))} above standard this shift · ${Money.short(g.ptd_usd_per_year)}/yr at this period's rate (${g.ptd_label}, all shifts) · ${Money.money(S(g,'all_in_usd'))} all recorded, ${Money.money(S(g,'at_standard_usd'))} of it at standard`);
- assert.equal(textOf(line.children[0]),"≈ $502 above standard this shift · $718k/yr at this period's rate (4-4-5 P2 to date through Mon 14 Sep, all shifts) · $7,898 all recorded, $6,998 of it at standard");   // the label names its end day (PR #168)
+ assert.equal(textOf(line.children[0]),"≈ $502 above standard this shift · $718k/yr at this period's rate (4-4-5 P2 FY27 to date through Mon 14 Sep, all shifts) · $7,898 all recorded, $6,998 of it at standard");   // the label names its end day (PR #168)
  assert.deepEqual(line.children[1].children.map(textOf),['Dry-end $228','Speed $199','Trim $75']);   // a chip per lever above standard, largest first; a lever inside its band adds none
  addsUp(line,els.ledger,'the shift card');
  // the opportunities panel: bars of the levers by dollars above standard, the rows shown apart after them, the formula, owner role and where to look on hover, a table flip
@@ -1407,7 +1430,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.match(ledger,/Paper 5,246 sq ft of side trim, shear and dry end above their targets = 5\.2 MSF × \$55\/MSF = \$288/);   // $288.53 prints $288 so paper and machine time add to the $502 (PR #168)
  assert.match(ledger,/Machine time 10\.7 min \(downtime over its bands 0\.0 · speed under the grade baseline 10\.0 · waste run time 0\.7\) = 57\.7 MSF not made at the required run speed at 10% downtime, 675 ft\/min \(5\.4 MSF a minute\) × \$1,200\/hr = \$214/);
  assert.match(ledger,/At standard \$6,998 inside the bands this shift: the cost of the order mix and the process, shown apart, not in the total/);
- assert.match(ledger,/Total = \$502 above standard this shift · \$718,013\/yr at this period's rate \(4-4-5 P2 to date through Mon 14 Sep, all shifts: each shift's period-to-date dollars per production day × 257\.14 production days a year, added up\) · contribution: margin not set/);
+ assert.match(ledger,/Total = \$502 above standard this shift · \$718,013\/yr at this period's rate \(4-4-5 P2 FY27 to date through Mon 14 Sep, all shifts: each shift's period-to-date dollars per production day × 257\.14 production days a year, added up\) · contribution: margin not set/);
  assert.match(ledger,/Rates: paper \$55\/MSF \(post\), machine time \$1,200\/hr \(post\), contribution margin not set \(assumption: owner to set\)/);
  assert.match(ledger,/they are not a real plant's figures/);
  // tiles: every tile that measures a loss shows its dollars, never a year (issue #164); in dollars its value is the dollars
@@ -1713,7 +1736,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   const doc2={getElementById:id=>{assert.ok(els2[id],`Unknown control ${id}`);return els2[id];},createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[],addEventListener(){}};
   const ctx2={document:doc2,fetch:async(path,init)=>{seen.push(path);return fetch31(path,init);},window:{history:{pushState(){},replaceState(){}},location:loc,addEventListener(){}},location:loc,console,setTimeout,URL,URLSearchParams,Blob,AbortController,
    requestAnimationFrame:f=>frames.push(f),matchMedia:q=>({matches:q==='(prefers-reduced-motion: reduce)'})};
-  vm.createContext(ctx2);for(const f of ['trail.js','money.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx2);
+  vm.createContext(ctx2);for(const f of ['trail.js','money.js','resolved.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx2);
   for(let i=0;i<20&&!seen.includes('/api/config');i++)await tick(); await tick();await tick();
   const runFrames=async()=>{ for(let n=0;n<4;n++){ const due=frames.splice(0); for(const f of due)f(); await tick(); } };
   await runFrames();
@@ -1749,7 +1772,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   };
   const ctx={document:doc,fetch:fetchStub,window:{history:{pushState(){},replaceState(){}},location:loc,addEventListener(){}},location:loc,console,setTimeout,URL,URLSearchParams,Blob,AbortController,
    sessionStorage:{getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)}};
-  vm.createContext(ctx);for(const f of ['trail.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx);
+  vm.createContext(ctx);for(const f of ['trail.js','resolved.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx);
   for(let i=0;i<20&&!sent.some(r=>r.path==='/api/config');i++)await tick(); for(let i=0;i<5;i++)await tick();
   const row=()=>els.messages.children.find(e=>e.className==='feedback-row');
   return {els,sent,store,ctx,row};
@@ -1930,7 +1953,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  Object.assign(els.day,{value:'2026-09-14'});els.period.value='day';els.shift.value='2';els.scope.value='shift';els.mode.value='offline';
  const ctx={document:{getElementById:id=>els[id],createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[]},
   fetch:async()=>({ok:true,json:async()=>({days:['2026-09-14'],token:'t'})}),window:{addEventListener(){}},console,setTimeout,URL,URLSearchParams,Blob,AbortController};
- vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
  ctx.__rec={scope:{day:'2026-09-14',shift:2,scope:'shift',period:'day'},corrupt:false,result:whySlow};
  vm.runInContext(`message('',__rec.result.sections,'',__rec)`,ctx);
  const msg=els.messages.children[els.messages.children.length-1];
@@ -1976,11 +1999,11 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
   const history=[], fetched=[], move=u=>{const i=u.indexOf('?');location.pathname=i<0?u:u.slice(0,i);location.search=i<0?'':u.slice(i);};
   const win={history:{pushState(s,_,u){history.push(['push',u]);move(u);},replaceState(s,_,u){history.push(['replace',u]);move(u);}},location,addEventListener(){}};
   const fetch=async path=>{ fetched.push(path);
-   if(path==='/api/config')return {ok:true,status:200,json:async()=>({token:'t',machine:'1',days,first_day:days[0],last_day:days[days.length-1],...(landing?{landing}:{}),demo_guards:{max_turns:4,rate_limit_per_min:0}})};
+   if(path==='/api/config')return {ok:true,status:200,json:async()=>({token:'t',machine:'1',days,first_day:days[0],last_day:days[days.length-1],calendar:CALENDAR.calendar,...(landing?{landing}:{}),demo_guards:{max_turns:4,rate_limit_per_min:0}})};
    return {ok:true,status:200,json:async()=>({trace:[]})}; };
   const doc={getElementById:id=>els[id]||assert.fail(`Unknown control ${id}`),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[]};
   const ctx={document:doc,fetch,window:win,location,console,setTimeout,URL,URLSearchParams,Blob,AbortController};
-  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
+  vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/investigator/web/trail.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/resolved.js','utf8'),ctx);vm.runInContext(fs.readFileSync('src/investigator/web/app.js','utf8'),ctx);
   for(let i=0;i<6;i++)await tick();
   return {els,ctx,history,fetched};
  };
@@ -1990,47 +2013,159 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.deepEqual(history,[['replace','/corr/1/day/2026-10-09/shift/1']]);
  assert.deepEqual([els.day.value,els.shift.value,els.scope.value,els.period.value],['2026-10-09','1','shift','day']);
  assert.ok(fetched.includes('/corr/1/day/2026-10-09/shift/1.json?measure=kpis'),JSON.stringify(fetched));   // the landing's own tiles
- assert.match(els['scope-help'].textContent,/^Friday 9 Oct 2026 · shift 1 · 07:00–15:00/);
+ assert.equal(els.resolved.textContent,'Fri 9 Oct 2026 · shift 1 (07:00–15:00)');
  const field=()=>[els.day.disabled,els.day['aria-disabled'],els.day.tabindex,els['day-label'].textContent,els['day-prev']['aria-label'],els['day-next']['aria-label']];
- assert.deepEqual(field(),[false,'false','0','Production day','Previous production day','Next production day']);
+ assert.deepEqual(field(),[false,'false','0','Day','Previous production day','Next production day']);
  assert.equal(els['day-next'].disabled,true);assert.equal(els['day-prev'].disabled,false);   // the last day of the store
  // without a landing in the config (an older server), the last day of the store, shift 1
  const bare=await page({days:['2026-09-11','2026-09-14']});
  assert.deepEqual(bare.history,[['replace','/corr/1/day/2026-09-14/shift/1']]);assert.equal(bare.els.shift.value,'1');
  const choose=value=>els['period-seg'].children.find(b=>b.dataset.value===value).events.click();
  const prev=()=>els['day-prev'].events.click(), next=()=>els['day-next'].events.click(), last=()=>history[history.length-1];
- // Week: greyed, the label names the week by its Monday, ‹ › step a week to its first production day
+ // Week: greyed, labelled the anchor day; the resolved line names the week (#87); ‹ › step a week to its first production day
  choose('week');
- assert.deepEqual(field(),[true,'true','-1','Week of 2026-10-05','Previous week','Next week']);
- assert.equal(els['day-label'].className,'field-label period-name');
+ assert.deepEqual(field(),[true,'true','-1','Anchor day','Previous week','Next week']);
+ assert.equal(els.resolved.textContent,'Mon 5 – Fri 9 Oct 2026 · 5 production days · shift 1 only, across the week');
  assert.deepEqual(last(),['push','/corr/1/week/2026-10-09/shift/1']);
  assert.equal(els['day-next'].disabled,true);assert.equal(els['day-prev'].disabled,false);   // no production day after this week
- prev();assert.equal(els.day.value,'2026-09-28');assert.equal(els['day-label'].textContent,'Week of 2026-09-28');assert.deepEqual(last(),['push','/corr/1/week/2026-09-28/shift/1']);
- assert.equal(els['day-next'].disabled,false);next();assert.equal(els.day.value,'2026-10-05');assert.equal(els['day-label'].textContent,'Week of 2026-10-05');
- // Month: the label is the month, ‹ › step a month
+ prev();assert.equal(els.day.value,'2026-09-28');assert.equal(els.resolved.textContent,'Mon 28 Sep – Fri 2 Oct 2026 · 5 production days · shift 1 only, across the week');assert.deepEqual(last(),['push','/corr/1/week/2026-09-28/shift/1']);
+ assert.equal(els['day-next'].disabled,false);next();assert.equal(els.day.value,'2026-10-05');assert.match(els.resolved.textContent,/^Mon 5 – Fri 9 Oct 2026 · /);
+ // Month: the resolved line is the month and how much of it the data holds, ‹ › step a month
  choose('month');
- assert.deepEqual(field(),[true,'true','-1','October 2026','Previous month','Next month']);
- prev();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-09-01','September 2026']);assert.deepEqual(last(),['push','/corr/1/month/2026-09-01/shift/1']);
- prev();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-08-03','August 2026']);
- prev();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-07-27','July 2026']);
+ assert.deepEqual(field(),[true,'true','-1','Anchor day','Previous month','Next month']);
+ assert.equal(els.resolved.textContent,'October 2026 · 7 of 22 production days in the data · shift 1 only, across the month');
+ prev();assert.deepEqual([els.day.value,els.resolved.textContent],['2026-09-01','September 2026 · 22 production days · shift 1 only, across the month']);assert.deepEqual(last(),['push','/corr/1/month/2026-09-01/shift/1']);
+ prev();assert.deepEqual([els.day.value,els.resolved.textContent],['2026-08-03','August 2026 · 21 production days · shift 1 only, across the month']);
+ prev();assert.deepEqual([els.day.value,els.resolved.textContent],['2026-07-27','July 2026 · 5 of 23 production days in the data · shift 1 only, across the month']);
  assert.equal(els['day-prev'].disabled,true);prev();assert.equal(els.day.value,'2026-07-27');   // the store's first month: nothing earlier
  // 4-4-5: the period's number in its fiscal year (record_store.fiscal_period), ‹ › step a period
  choose('accounting');
- assert.deepEqual(field(),[true,'true','-1','4-4-5 period 12 of the prior year','Previous 4-4-5 period','Next 4-4-5 period']);   // 29 Jun – 2 Aug 2026
+ assert.deepEqual(field(),[true,'true','-1','Anchor day','Previous 4-4-5 period','Next 4-4-5 period']);
+ assert.equal(els.resolved.textContent,'P12 FY26 · 5 weeks · Mon 29 Jun – Fri 31 Jul 2026 · 5 of 25 production days in the data · shift 1 only');   // 29 Jun – 2 Aug 2026
  assert.equal(els['day-prev'].disabled,true);
- next();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-08-03','4-4-5 period 1']);assert.deepEqual(last(),['push','/corr/1/period/2026-08-03/shift/1']);
- next();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-08-31','4-4-5 period 2']);
- next();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-09-28','4-4-5 period 3']);   // 28 Sep – 1 Nov, five weeks
+ const named=()=>els.resolved.textContent.split(' · ').slice(0,2).join(' · ');
+ next();assert.deepEqual([els.day.value,named()],['2026-08-03','P1 FY27 · 4 weeks']);assert.deepEqual(last(),['push','/corr/1/period/2026-08-03/shift/1']);
+ next();assert.deepEqual([els.day.value,named()],['2026-08-31','P2 FY27 · 4 weeks']);
+ next();assert.deepEqual([els.day.value,named()],['2026-09-28','P3 FY27 · 5 weeks']);   // 28 Sep – 1 Nov, five weeks
+ assert.equal(els.resolved.textContent,'P3 FY27 · 5 weeks · Mon 28 Sep – Fri 30 Oct 2026 · 10 of 25 production days in the data · shift 1 only');
  assert.equal(els['day-next'].disabled,true);
- prev();assert.deepEqual([els.day.value,els['day-label'].textContent],['2026-08-31','4-4-5 period 2']);
- const name=(day,period)=>vm.runInContext(`periodName(${JSON.stringify(day)},${JSON.stringify(period)})`,ctx);
+ prev();assert.deepEqual([els.day.value,named()],['2026-08-31','P2 FY27 · 4 weeks']);
+ const name=(day,period)=>vm.runInContext(`(r=>r.fiscal?'P'+r.fiscal.number+' '+r.fiscal.fy:null)(Resolved.resolve(railCalendar(),${JSON.stringify(day)},${JSON.stringify(period)}))`,ctx);
  assert.deepEqual(['2026-08-30','2026-09-27','2026-11-01','2026-11-02','2025-08-04','2025-01-02','2024-12-30'].map(d=>name(d,'accounting')),
-  ['4-4-5 period 1','4-4-5 period 2','4-4-5 period 3','4-4-5 period 4','4-4-5 period 1 of the prior year','4-4-5 period 6 of the year starting 2024-08-05','4-4-5 period 6 of the year starting 2024-08-05']);   // docs/METRICS.md's calendar
- assert.deepEqual([name('2026-09-16','week'),name('2026-09-16','month'),name('2026-09-16','day')],['Week of 2026-09-14','September 2026',null]);
+  ['P1 FY27','P2 FY27','P3 FY27','P4 FY27','P1 FY26','P6 FY25','P6 FY25']);   // docs/METRICS.md's calendar: the prior year FY26, the one before FY25
+ const title=(day,period)=>vm.runInContext(`windowText({day:${JSON.stringify(day)},period:${JSON.stringify(period)}})`,ctx);
+ assert.deepEqual([title('2026-09-16','week'),title('2026-09-16','month'),title('2026-09-16','day'),title('2026-09-16','accounting')],['week of Mon 14 – Fri 18 Sep 2026','September 2026','Wed 16 Sep 2026','P2 FY27 · Mon 31 Aug – Fri 25 Sep 2026']);
  // Day gives the field back, and ‹ › step a production day again
  choose('day');
- assert.deepEqual(field(),[false,'false','0','Production day','Previous production day','Next production day']);
- assert.equal(els['day-label'].className,'field-label');
+ assert.deepEqual(field(),[false,'false','0','Day','Previous production day','Next production day']);
+ assert.equal(els.resolved.textContent,'Mon 31 Aug 2026 · shift 1 (07:00–15:00)');
  prev();assert.equal(els.day.value,'2026-08-28');assert.deepEqual(last(),['push','/corr/1/day/2026-08-28/shift/1']);
- console.log('UI issue-137 checks passed: a fresh page lands on the server\'s landing (last production day, shift 1, Day) with no day in the markup; Week, Month and 4-4-5 grey the day (disabled, aria-disabled, out of the tab order), name the window ("Week of 2026-10-05", "October 2026", "4-4-5 period 1") and step by it; Day re-enables the field.');
+ console.log('UI issue-137 checks passed: a fresh page lands on the server\'s landing (last production day, shift 1, Day) with no day in the markup; Week, Month and 4-4-5 grey the day (disabled, aria-disabled, out of the tab order, labelled Anchor day) while the resolved line names the window ("Mon 5 – Fri 9 Oct 2026", "October 2026", "P1 FY27", #87) and ‹ › step by it; Day re-enables the field.');
+})().catch(error=>{console.error(error);process.exit(1);});
+
+// ---- issue #87: the Looking at rail says which week, month or 4-4-5 period the anchor day resolves to, with the calendar
+// and days of the /api/config the server sends (tests/ui_fixtures/config_calendar.json, kept in step and held to
+// periods.resolve by tests/test_resolved.py) and no request of its own; ‹ › step by the period; the sentence at the top of
+// the main column restates the selection; a card keeps the window it was asked about.
+(async()=>{
+ const tick=()=>new Promise(r=>setTimeout(r,0));
+ const served=JSON.parse(fs.readFileSync('tests/ui_fixtures/config_calendar.json','utf8'));
+ const GRAINS={day:'day',week:'week',month:'month',accounting:'period'};
+ const page=async pathname=>{
+  const els=Object.fromEntries([...html.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
+  for(const id of ['period','shift','scope','mode'])els[id].value=html.match(new RegExp(`<select id="${id}"[^>]*><option value="([^"]+)"`))[1];
+  const location={pathname,search:''}, history=[], fetched=[], move=u=>{const i=u.indexOf('?');location.pathname=i<0?u:u.slice(0,i);location.search=i<0?'':u.slice(i);};
+  const win={history:{pushState(s,_,u){history.push(['push',u]);move(u);},replaceState(s,_,u){history.push(['replace',u]);move(u);}},location,addEventListener(){}};
+  const answer=(url,day)=>({run_id:'r',mode:'offline rule-based planner; no language model',status:'complete',production_day:day,selected_shifts:[1,2,3],sections:['An answer.'],context:{},usage:{tool_calls:0,model_calls:0},trace:[],tables:[],charts:[],url});
+  const fetch=async path=>{ fetched.push(path);
+   if(path==='/api/config')return {ok:true,status:200,json:async()=>({token:'t',machine:'1',...served,demo_guards:{max_turns:4,rate_limit_per_min:0}})};
+   if(path.startsWith('/q?')){ const q=new URLSearchParams(path.slice(3)); return {ok:true,status:200,json:async()=>answer(`/corr/1/${GRAINS[q.get('period')]}/${q.get('day')}?measure=n${fetched.length}`,q.get('day'))}; }
+   if(/\?measure=report/.test(path))return {ok:true,status:200,json:async()=>answer(path,'2026-08-26')};
+   return {ok:true,status:200,json:async()=>({trace:[]})}; };
+  const doc={getElementById:id=>els[id]||assert.fail(`Unknown control ${id}`),createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[]};
+  const ctx={document:doc,fetch,window:win,location,console,setTimeout,URL,URLSearchParams,Blob,AbortController};
+  vm.createContext(ctx);for(const f of ['trail.js','resolved.js','app.js'])vm.runInContext(fs.readFileSync('src/investigator/web/'+f,'utf8'),ctx);   // as index.html loads them
+  for(let i=0;i<6;i++)await tick();
+  return {els,ctx,history,fetched};
+ };
+ // the page loads the module before app.js, and the server serves it (tests/test_resolved.py fetches it)
+ assert.ok(html.indexOf('src="/resolved.js"')>0&&html.indexOf('src="/resolved.js"')<html.indexOf('src="/app.js"'));
+ // item 2: the labels say what the controls mean; the period's four options are short, the resolved line carries the detail
+ assert.match(html,/<span class="field-label" id="period-label">Period<\/span>/);
+ assert.match(html,/<select id="period"[^>]*><option value="day">Day<\/option><option value="week">Week<\/option><option value="month">Month<\/option><option value="accounting">4-4-5<\/option><\/select>/);
+ assert.doesNotMatch(html,/Week ending on date|full 24-hour day/);
+ const {els,ctx,history,fetched}=await page('/corr/1/day/2026-08-26');
+ const choose=value=>els['period-seg'].children.find(b=>b.dataset.value===value).events.click();
+ const shift=value=>els['shift-seg'].children.find(b=>b.dataset.value===value).events.click();
+ const read=()=>[els.resolved.textContent,els['resolved-compare'].textContent,els.looking.textContent,els['day-label'].textContent];
+ const prev=()=>els['day-prev'].events.click(), next=()=>els['day-next'].events.click(), last=()=>history[history.length-1];
+ assert.deepEqual([els.day.value,els.scope.value,els.period.value],['2026-08-26','day','day']);
+ assert.deepEqual(read(),['Wed 26 Aug 2026 · all three shifts','compared with the previous production day, Tue 25 Aug','Looking at all shifts on Wed 26 Aug 2026','Day']);
+ shift('2');assert.deepEqual(read().slice(0,3),['Wed 26 Aug 2026 · shift 2 (15:00–23:00)','compared with the previous production day, Tue 25 Aug','Looking at shift 2 on Wed 26 Aug 2026']);
+ shift('all');
+ // item 1 and the acceptance: Week, Month and 4-4-5 in turn with the day on 2026-08-26 (the counts are periods.window's and the store's)
+ const before=fetched.length;
+ choose('week');
+ assert.deepEqual(read(),['Mon 24 – Fri 28 Aug 2026 · 5 production days · 15 shifts','compared with the previous week, Mon 17 – Fri 21 Aug','Looking at the week of 24–28 Aug 2026, all shifts','Anchor day']);
+ assert.deepEqual([els['day-prev']['aria-label'],els['day-next']['aria-label']],['Previous week','Next week']);
+ choose('month');
+ assert.deepEqual(read(),['August 2026 · 21 production days','compared with the previous month, July 2026','Looking at August 2026, all shifts','Anchor day']);
+ choose('accounting');
+ assert.deepEqual(read(),['P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026','compared with the previous period, P12 FY26 · Mon 29 Jun – Fri 31 Jul','Looking at P1 FY27 (3–28 Aug 2026), all shifts','Anchor day']);
+ // no new request on the hot path: the lines are arithmetic on /api/config; a period change fetches only the scope's own KPI tiles, as before
+ assert.deepEqual(fetched.slice(before),['/corr/1/week/2026-08-26.json?measure=kpis','/corr/1/month/2026-08-26.json?measure=kpis','/corr/1/period/2026-08-26.json?measure=kpis']);
+ {const n=fetched.length;vm.runInContext('updateScope()',ctx);await tick();assert.equal(fetched.length,n);}
+ assert.equal(fetched.filter(p=>p==='/api/config').length,1);
+ // item 5: one shift under a window is that shift only, across the window
+ choose('week');shift('2');
+ assert.deepEqual(read().slice(0,3),['Mon 24 – Fri 28 Aug 2026 · 5 production days · shift 2 only, across the week','compared with the previous week, Mon 17 – Fri 21 Aug','Looking at the week of 24–28 Aug 2026, shift 2 only']);
+ choose('month');assert.equal(els.resolved.textContent,'August 2026 · 21 production days · shift 2 only, across the month');
+ choose('accounting');assert.equal(els.resolved.textContent,'P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026 · shift 2 only');
+ shift('all');
+ // the steppers move by the period, to the first production day of the next or previous window; the address is the new anchor's scope address
+ choose('week');next();
+ assert.deepEqual([els.day.value,last(),els.resolved.textContent],['2026-08-31',['push','/corr/1/week/2026-08-31'],'Mon 31 Aug – Fri 4 Sep 2026 · 5 production days · 15 shifts']);
+ assert.equal(els.looking.textContent,'Looking at the week of 31 Aug – 4 Sep 2026, all shifts');
+ prev();assert.deepEqual([els.day.value,last()],['2026-08-24',['push','/corr/1/week/2026-08-24']]);
+ choose('month');next();
+ assert.deepEqual([els.day.value,last(),els.resolved.textContent],['2026-09-01',['push','/corr/1/month/2026-09-01'],'September 2026 · 22 production days']);
+ choose('accounting');
+ assert.deepEqual([els.resolved.textContent,els['resolved-compare'].textContent],['P2 FY27 · 4 weeks · Mon 31 Aug – Fri 25 Sep 2026','compared with the previous period, P1 FY27 · Mon 3 Aug – Fri 28 Aug']);
+ next();assert.deepEqual([els.day.value,last()],['2026-09-28',['push','/corr/1/period/2026-09-28']]);
+ assert.equal(els.resolved.textContent,'P3 FY27 · 5 weeks · Mon 28 Sep – Fri 30 Oct 2026 · 3 of 25 production days in the data');   // the window runs past the data
+ assert.equal(els['day-next'].disabled,true);
+ prev();prev();assert.deepEqual([els.day.value,els.resolved.textContent],['2026-08-03','P1 FY27 · 4 weeks · Mon 3 Aug – Fri 28 Aug 2026']);
+ // item 3 and the acceptance: every card's title line carries the window it was asked about, and keeps it when the controls move
+ choose('day');els.day.value='2026-08-26';els.day.events.change();choose('week');
+ assert.equal(els.looking.textContent,'Looking at the week of 24–28 Aug 2026, all shifts');
+ els.question.value='How many stops this week?';els.ask.events.submit({preventDefault(){}});
+ assert.equal(els['card-meta'].textContent,'All shifts · week of Mon 24 – Fri 28 Aug 2026 · offline · asking…');
+ for(let i=0;i<4;i++)await tick();
+ assert.match(els['card-meta'].textContent,/^All shifts · week of Mon 24 – Fri 28 Aug 2026 · offline · 0 queries · \d+ ms$/);
+ choose('month');
+ assert.match(els['card-meta'].textContent,/^All shifts · week of Mon 24 – Fri 28 Aug 2026 · /);   // the open card still says the week
+ assert.equal(els.looking.textContent,'Looking at August 2026, all shifts');
+ els.question.value='How many stops this month?';els.ask.events.submit({preventDefault(){}});
+ for(let i=0;i<4;i++)await tick();
+ assert.match(els['card-meta'].textContent,/^All shifts · August 2026 · offline · /);
+ const lines=()=>els.earlier.children.map(l=>l.children[0].children.map(e=>e.textContent));
+ assert.equal(lines().length,1);assert.equal(lines()[0][0],'How many stops this week?');
+ assert.match(lines()[0][1],/^All shifts · week of Mon 24 – Fri 28 Aug 2026 · \d+ ms$/);   // scrolled up from the past, it still says the week
+ choose('accounting');
+ assert.match(lines()[0][1],/^All shifts · week of Mon 24 – Fri 28 Aug 2026 · /);assert.match(els['card-meta'].textContent,/^All shifts · August 2026 · /);
+ // item 6 (held on main): the period report is a card in the transcript like any answer, never a separate area
+ els.report.events.click();
+ assert.equal(els['card-title'].textContent,'4-4-5 period report');assert.match(els['card-meta'].textContent,/^All shifts · P1 FY27 · Mon 3 Aug – Fri 28 Aug 2026 · offline · asking…$/);
+ for(let i=0;i<4;i++)await tick();
+ assert.ok(fetched.includes('/corr/1/period/2026-08-26?measure=report'),JSON.stringify(fetched.slice(-3)));
+ assert.equal(els.card.className,'card answer');assert.deepEqual(lines().map(l=>l[0]),['How many stops this month?','How many stops this week?']);
+ // the acceptance: a window that runs past the data says so in the resolved line before any question is asked
+ const edge=await page('/corr/1/week/'+served.first_day);
+ assert.deepEqual([edge.els.resolved.textContent,edge.els['resolved-compare'].textContent],['Mon 30 Dec 2024 – Fri 3 Jan 2025 · 3 of 5 production days in the data · 9 shifts','no earlier week in the data: nothing to compare with']);
+ assert.equal(edge.els.looking.textContent,'Looking at the week of 30 Dec 2024 – 3 Jan 2025, all shifts');
+ assert.ok(!edge.fetched.some(p=>p.startsWith('/q?')||p==='/api/ask'));
+ // the second week of the data compares with a partial one, and says how much of it the data holds
+ edge.els['day-next'].events.click();
+ assert.equal(edge.els['resolved-compare'].textContent,'compared with the previous week, Mon 30 Dec 2024 – Fri 3 Jan 2025 (3 of 5 production days in the data)');
+ console.log('UI issue-87 checks passed: the resolved line for Day, Week, Month and 4-4-5 with the server\'s calendar (the week of 24–28 Aug 2026: 5 production days, 15 shifts; August 2026: 21; P1 FY27: 4 weeks), its comparison, one shift under a window, partial coverage before any question, the labels Day / Anchor day / Period, ‹ › by the period to the new anchor\'s address, the top sentence, a card\'s window kept when the controls move, the report as a card, no new request.');
 })().catch(error=>{console.error(error);process.exit(1);});

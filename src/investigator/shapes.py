@@ -2264,7 +2264,7 @@ class SemanticAnswer:
         if named:
             parts.append(f'{data["rows"][named[0]]["label"]} against {data["rows"][named[1]]["label"]}')
         if data.get('previous_window'):
-            parts.append(f'against {data["previous_window"]["label"]}')
+            parts.append(f'against {data["previous_window"].get("against") or data["previous_window"]["label"]}')   # a 4-4-5 period names the calendar once (semantic._against)
         return 'Read as: ' + ', '.join(parts) + '.'
 
     @classmethod

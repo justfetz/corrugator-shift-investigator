@@ -90,7 +90,7 @@ Each section of an answer has its own receipt (`receipts`, [the grammar](URLS.md
 
 `readback.ReadBack` reads a question the offline path refuses (`agent.route` raises) into a semantic query. It is reached from `GET /q` only, never from `/api/ask` or the analyst, and only when the server has `READBACK_PLANNER=1` and the server key enables a live mode (`Workbench.make_readback`; public mode also needs `PUBLIC_DEMO_LIVE_MODEL=1`). The client is built from the server's environment: a visitor's key never reaches it.
 
-**What it reads.** The semantic model (each measure and dimension with its synonyms, the values the records hold for each categorical dimension, the relative windows, and the defaults block with who ruled each rule and when), the three nearest verified examples (by shared words) with their plans, and the page (day, shift, scope, the Window control). On the retry, the reason the first reply was refused.
+**What it reads.** The semantic model (each measure and dimension with its synonyms, the values the records hold for each categorical dimension, the relative windows, and the defaults block with who ruled each rule and when), the three nearest verified examples (by shared words) with their plans, and the page (day, shift, scope, the Period control). On the retry, the reason the first reply was refused.
 
 **What it returns.** One JSON object holding exactly one of: `{"query": QUERY}`; `{"clarify": {"question": TEXT, "readings": [QUERY, QUERY(, QUERY)]}}`; `{"refuse": TEXT}`. QUERY has the semantic query's fields only (`measure`, `group_by`, `filters`, `window`, `shift`, `compare`, `order`, `limit`, `share`); `window` is null when the question names none, a relative window's name, or `{period, anchor}`.
 
