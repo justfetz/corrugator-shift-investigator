@@ -658,3 +658,63 @@ def test_the_whole_dollars_fast_cents_are_the_price_calls_own(text):
             p = cost_model.price(kind, q, r)
             assert cost_model._priced(kind, q, r) == tuple(cost_model.to_cents(p[k]) for k in ('usd', 'paper_usd', 'machine_time_usd', 'contribution_usd')), (kind, q)
     assert cost_model._priced('waste', -1.0, r) == (0, 0, 0, 0) and cost_model._priced('trim', None, r) == (0, 0, 0, 0)
+
+
+# ---- issue #94, PR 1: the previous window beside every lever of a window's card
+
+PREVIOUS_WINDOWS = [{'period': 'week', 'anchor': '2026-09-14'}, {'period': 'month', 'anchor': '2026-09-14'},
+                    {'period': 'fiscal', 'anchor': '2026-09-14'}, {'period': 'week', 'anchor': '2026-07-01'},
+                    {'period': 'month', 'anchor': '2026-03-10'}, {'period': 'fiscal', 'anchor': '2026-05-20'},
+                    {'period': 'week', 'anchor': '2025-01-06'}, {'period': 'week', 'anchor': '2025-01-01'}]   # a partial previous week, and none
+
+
+@pytest.mark.parametrize('window', PREVIOUS_WINDOWS, ids=lambda w: f"{w['period']}-{w['anchor']}")
+@pytest.mark.parametrize('text', ['', 'paper:47.5,hour:1450,margin:40,trim:2.75'])
+@pytest.mark.parametrize('lens', ['all', 'supervisor'])
+def test_the_previous_window_s_shifts_add_up_and_it_is_that_window_s_own_card(store, window, text, lens):
+    """The #164 ledger rules hold in the previous window too (issue #94, PR 1): for each lever, shifts 1 + 2 + 3 of the previous
+    window add to the all-shifts figure, in quantity above the band, in the whole dollars printed (exactly) and in cents (but
+    for each figure's rounding); the card's previous total is its levers' added up and the change is this window less it, as
+    printed; the previous figures are that window's own card's (asked for it, the same cells); no yearly figure is read from it;
+    and the lens keeps its own order and total."""
+    r = rates(text)
+    cards = {sh: cost_model.opportunities(store, window, sh, r, lens) for sh in (None, 1, 2, 3)}
+    all_ = cards[None]
+    previous = all_['previous_window']
+    assert previous is not None and previous['period'] == window['period'] and previous['end'] < all_['window']['start']
+    before = cost_model.opportunities(store, {'period': window['period'], 'anchor': previous['start']}, None, r, lens) \
+        if previous['coverage'] != 'unavailable' else None
+    for sh, card in cards.items():
+        assert card['previous_window'] == previous
+        for row in card['rows']:
+            assert not any('previous' in k and 'year' in k for k in row), row['key']   # never a yearly figure of the previous window
+        if before is None:
+            assert card['previous_total_usd_shown'] is None and all(x['previous_usd_shown'] is None for x in levers(card).values())
+            continue
+        own = before if sh is None else cost_model.opportunities(store, {'period': window['period'], 'anchor': previous['start']}, sh, r, lens)
+        for key, row in levers(card).items():   # the previous figure is that window's own card's, as printed and in cents
+            assert row['previous_usd_shown'] == levers(own)[key]['usd_shown'] and row['previous_usd'] == levers(own)[key]['usd'], (sh, key)
+            assert row['change_usd_shown'] == row['usd_shown'] - row['previous_usd_shown'], (sh, key)
+        assert card['previous_total_usd_shown'] == own['total_usd_shown'] == sum(x['previous_usd_shown'] for x in levers(card).values())
+        assert card['change_total_usd_shown'] == card['total_usd_shown'] - card['previous_total_usd_shown']
+        assert card['previous_controllable_usd_shown'] == own['controllable_usd_shown']
+    if before is None:
+        return
+    for key in cost_model.LEVERS:   # shifts 1 + 2 + 3 = all, in the previous window
+        parts = [levers(cards[sh])[key] for sh in (1, 2, 3)]
+        whole = levers(all_)[key]
+        assert whole['previous_usd_shown'] == sum(p['previous_usd_shown'] for p in parts), key
+        assert whole['change_usd_shown'] == sum(p['change_usd_shown'] for p in parts), key
+        assert round(whole['previous_terms']['quantity'], 2) == round(sum(p['previous_terms']['quantity'] for p in parts), 2), key
+        assert close(whole['previous_usd'], [p['previous_usd'] for p in parts]), key
+    assert all_['previous_total_usd_shown'] == sum(cards[sh]['previous_total_usd_shown'] for sh in (1, 2, 3))
+    assert all_['previous_controllable_usd_shown'] == sum(cards[sh]['previous_controllable_usd_shown'] for sh in (1, 2, 3))
+    # the lens's own order: the previous window reorders nothing (the same ranking as the ledger's own, rank_ledger)
+    assert [x['key'] for x in all_['rows']] == [x['key'] for x in cost_model.rank_ledger([dict(x) for x in all_['rows']], lens)]
+
+
+def test_the_ownership_lens_carries_no_previous_window_yet(store):
+    """The ownership lens's lines are the waste recorded, not the levers: no previous window yet (issue #94, PR 1), and the router
+    refuses a comparison asked of it (golden money-trim-cost-vs-last-week-refused-ownership)."""
+    card = cost_model.opportunities(store, {'period': 'week', 'anchor': DAY}, 2, rates(), 'ownership')
+    assert card['previous_window'] is None and not any('previous_usd' in r for r in card['rows'])

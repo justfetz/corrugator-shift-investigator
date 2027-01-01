@@ -31063,6 +31063,59 @@
      "^- Stacker: \\*\\*\\$[0-9,]+\\*\\* · [0-9.]+ min · previous \\$[0-9,]+"
     ]
    }
+  },
+  {
+   "id": "money-compared-to-standard-is-the-levers-not-a-comparison",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "where are we losing money compared to standard this month",
+   "note": "Issue #94, PR 1 (found by its own review): the router now reads 'compared', 'against' and 'than' as a comparison in a money question, but 'compared to standard' or 'against target' is the levers' own basis, not a second window, so it is the month's levers, as on main, with the previous month beside each; never refused as a comparison in dollars.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=money&window=month",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "money-how-did-this-week-go-vs-last-week-in-dollars",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "How did this week go versus last week in dollars?",
+   "note": "Issue #94, PR 1: a money question held against the week before it is the week's levers, each with the previous week beside it, the card's total there and the change. Main refused it (a comparison in dollars is not available yet); tests/test_cost_model.py held that refusal, and now holds this week versus last month in dollars refused instead.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=money&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "sections_match": [
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), shift 2, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ]
+   }
   }
  ]
 }

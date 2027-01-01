@@ -177,14 +177,29 @@ def test_server_prices_with_the_visitors_rates():
 
 
 @pytest.mark.parametrize('question', [
-    'Compare September with August in dollars', 'How did this week go versus last week in dollars?',
+    'Compare September with August in dollars',
     'Trend of trim in dollars over eight weeks', 'How much paper did we consume this month in dollars?',
-    'Summarize this shift in dollars', 'Show the setup matrix in dollars',
+    'Summarize this shift in dollars', 'Show the setup matrix in dollars', 'What does trim cost this week vs last week?',
 ])
 def test_money_never_answers_a_different_question(question):
-    """A money word with another shape is refused with what to ask, never answered as something else."""
+    """A money word with another shape is refused with what to ask, never answered as something else. Issue #94 took "this week
+    versus last week in dollars" off this list (the levers' card carries the previous week beside every lever, below); asked of the
+    ownership lens, whose lines carry no previous window yet, it stays refused (against another grain, golden
+    money-this-week-vs-last-month-refused)."""
     with pytest.raises(ValueError, match='not available yet'):
         parse_request(question, Context(DAY, 2, scope='shift'))
+
+
+@pytest.mark.parametrize('question, period', [
+    ('How did this week go versus last week in dollars?', 'week'), ('Where are we losing money this month vs last month?', 'month'),
+    ('Top 3 opportunities compared with the previous period', 'fiscal'), ('where is the money month over month', 'month'),
+])
+def test_money_against_the_window_before_is_the_levers_in_the_window_asked(question, period):
+    """Issue #94, PR 1: a money question held against the window before it, of its own grain, is the levers' card in the window
+    asked (get_opportunities carries that window beside every lever), never the comparison dropped or refused."""
+    request = parse_request(question, Context(DAY, 2, scope='shift'))
+    assert request['intent'] == 'period_money'
+    assert [(s['tool'], s['arguments']['window']) for s in request['plan']] == [('get_opportunities', {'period': period, 'anchor': DAY})]
 
 
 @pytest.mark.parametrize('question, intent, tool', [

@@ -317,10 +317,12 @@ MONEY_ONLY = ("Dollars come with where the money went this shift, the levers in 
               "and the downtime, waste, rejects and speed-opportunity answers. A comparison, trend, speed against normal, "
               "volume, rollstock, grade, over/under-run, stops-per-day, summary, matrix, notes or ranking in dollars is not "
               "available yet: ask for it without dollars, or ask where the money is.")
-# A comparison in a money question (issue #94): a comparison word, or "against", "than" or "relative to" before anything but a
-# standard ("against standard" is the levers' own basis, not a second window).
-MONEY_COMPARED = (r"\b(compare[ds]?|comparing|comparison|versus|vs)\b|\b(week|month|period)[- ]over[- ](week|month|period)\b"
-                  r"|\b(against|than|relative to)\b(?!\s+(the\s+|its\s+|their\s+)?(standards?|targets?|bands?|plan)\b)")
+# A comparison in a money question (issue #94): main's four words ("compare", "comparison", "versus", "vs"), "week over week", or
+# "compared", "comparing", "against", "than" or "relative to" before anything but a standard: "compared to standard" and "against
+# target" are the levers' own basis, not a second window, and main answered them with the levers.
+MONEY_COMPARED = (r"\b(compare|comparison|versus|vs)\b|\b(week|month|period)[- ]over[- ](week|month|period)\b"
+                  r"|\b(compare[ds]|comparing|against|than|relative to)\b"
+                  r"(?!(\s+(to|with|against))?\s+(the\s+|its\s+|their\s+|our\s+)?(standards?|targets?|bands?|plan|budget)\b)")
 # "compared with last week", "vs the previous month", "against the period before", "than the prior period": the window before the
 # asked one, by its grain (record_store.previous_window); "month over month" the same
 VS_PREVIOUS = (r"\b(?:{words})\s+(?:the\s+)?(?:(?:last|previous|prior|preceding)\s+(?:(?:accounting|fiscal|4-4-5)\s+)?(week|month|period)"

@@ -53322,6 +53322,2310 @@
    }
   },
   {
+   "id": "value-previous-week-0914-all",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": null
+   },
+   "note": "The week before the one asked, all shifts: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       2626.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       2625,
+       null
+      ],
+      "change_usd": [
+       1848.4,
+       0.426
+      ],
+      "change_usd_shown": [
+       1848,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       7015.998,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       7015,
+       null
+      ],
+      "change_usd": [
+       1974.8905,
+       0.03311
+      ],
+      "change_usd_shown": [
+       1977,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       1887.36,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       1887,
+       null
+      ],
+      "change_usd": [
+       -400.74,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -401,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       943.2,
+       0.213
+      ],
+      "previous_usd_shown": [
+       944,
+       null
+      ],
+      "change_usd": [
+       -702.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       -704,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       74.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       75,
+       null
+      ],
+      "change_usd": [
+       -74.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       -75,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       12547.16,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       12546,
+       null
+      ],
+      "change_total_usd_shown": [
+       2645,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       5531,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       668,
+       null
+      ],
+      "production_days_previous": [
+       5,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-week-0914-shift-1",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": 1
+   },
+   "note": "The week before the one asked, shift 1: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       1415.4,
+       0.213
+      ],
+      "previous_usd_shown": [
+       1415,
+       null
+      ],
+      "change_usd": [
+       -1272.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       -1273,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       1453.7105,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       1453,
+       null
+      ],
+      "change_usd": [
+       1665.0535,
+       0.03311
+      ],
+      "change_usd_shown": [
+       1666,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       737.56,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       738,
+       null
+      ],
+      "change_usd": [
+       -31.3,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -32,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       428.2,
+       0.213
+      ],
+      "previous_usd_shown": [
+       429,
+       null
+      ],
+      "change_usd": [
+       -313.2,
+       0.426
+      ],
+      "change_usd_shown": [
+       -314,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       4034.87,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       4035,
+       null
+      ],
+      "change_total_usd_shown": [
+       47,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       2582,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -1619,
+       null
+      ],
+      "production_days_previous": [
+       5,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-week-0914-shift-2",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": 2
+   },
+   "note": "The week before the one asked, shift 2: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       11.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       11,
+       null
+      ],
+      "change_usd": [
+       975.4,
+       0.426
+      ],
+      "change_usd_shown": [
+       975,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       2858.328,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       2859,
+       null
+      ],
+      "change_usd": [
+       745.4755,
+       0.03311
+      ],
+      "change_usd_shown": [
+       745,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       601.45,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       601,
+       null
+      ],
+      "change_usd": [
+       -47.43,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -47,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       302.4,
+       0.213
+      ],
+      "previous_usd_shown": [
+       302,
+       null
+      ],
+      "change_usd": [
+       -207.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       -207,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       74.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       75,
+       null
+      ],
+      "change_usd": [
+       -74.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       -75,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       3847.78,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       3848,
+       null
+      ],
+      "change_total_usd_shown": [
+       1391,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       989,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       646,
+       null
+      ],
+      "production_days_previous": [
+       5,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-week-0914-shift-3",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": 3
+   },
+   "note": "The week before the one asked, shift 3: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       1199.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       1199,
+       null
+      ],
+      "change_usd": [
+       2145.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       2146,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       2703.9595,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       2703,
+       null
+      ],
+      "change_usd": [
+       -435.6385,
+       0.03311
+      ],
+      "change_usd_shown": [
+       -434,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       548.35,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       548,
+       null
+      ],
+      "change_usd": [
+       -322.02,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -322,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       212.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       213,
+       null
+      ],
+      "change_usd": [
+       -182.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       -183,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       4664.51,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       4663,
+       null
+      ],
+      "change_total_usd_shown": [
+       1207,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       1960,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       1641,
+       null
+      ],
+      "production_days_previous": [
+       5,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-september-all",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "month",
+     "anchor": "2026-09-14"
+    },
+    "shift": null
+   },
+   "note": "The month before the one asked, all shifts: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       12180.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       12181,
+       null
+      ],
+      "change_usd": [
+       1491.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       1488,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       15797.5345,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       15796,
+       null
+      ],
+      "change_usd": [
+       28478.4115,
+       0.03311
+      ],
+      "change_usd_shown": [
+       28482,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       20309.99,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       20308,
+       null
+      ],
+      "change_usd": [
+       -13215.96,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -13216,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       516.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       518,
+       null
+      ],
+      "change_usd": [
+       1159.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       1159,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       27.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       27,
+       null
+      ],
+      "change_usd": [
+       47.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       48,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       48830.52,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       48830,
+       null
+      ],
+      "change_total_usd_shown": [
+       17961,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       33034,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -10521,
+       null
+      ],
+      "production_days_previous": [
+       21,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-september-shift-1",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "month",
+     "anchor": "2026-09-14"
+    },
+    "shift": 1
+   },
+   "note": "The month before the one asked, shift 1: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       3805.2,
+       0.213
+      ],
+      "previous_usd_shown": [
+       3805,
+       null
+      ],
+      "change_usd": [
+       109.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       110,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       2717.539,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       2716,
+       null
+      ],
+      "change_usd": [
+       12230.2675,
+       0.03311
+      ],
+      "change_usd_shown": [
+       12232,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       6570.52,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       6571,
+       null
+      ],
+      "change_usd": [
+       -3792.34,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -3793,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       274.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       275,
+       null
+      ],
+      "change_usd": [
+       471.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       471,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       13367.26,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       13367,
+       null
+      ],
+      "change_total_usd_shown": [
+       9020,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       10651,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -3212,
+       null
+      ],
+      "production_days_previous": [
+       21,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-september-shift-2",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "month",
+     "anchor": "2026-09-14"
+    },
+    "shift": 2
+   },
+   "note": "The month before the one asked, shift 2: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       3177.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       3177,
+       null
+      ],
+      "change_usd": [
+       -35.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       -37,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       5601.827,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       5603,
+       null
+      ],
+      "change_usd": [
+       9775.6065,
+       0.03311
+      ],
+      "change_usd_shown": [
+       9778,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       7167.79,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       7167,
+       null
+      ],
+      "change_usd": [
+       -4913.61,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -4913,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       144.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       145,
+       null
+      ],
+      "change_usd": [
+       473.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       473,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       74.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       75,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       16091.82,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       16092,
+       null
+      ],
+      "change_total_usd_shown": [
+       5376,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       10489,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -4402,
+       null
+      ],
+      "production_days_previous": [
+       21,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-september-shift-3",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "month",
+     "anchor": "2026-09-14"
+    },
+    "shift": 3
+   },
+   "note": "The month before the one asked, shift 3: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       5197.2,
+       0.213
+      ],
+      "previous_usd_shown": [
+       5199,
+       null
+      ],
+      "change_usd": [
+       1416.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       1415,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       7478.1685,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       7477,
+       null
+      ],
+      "change_usd": [
+       6472.5375,
+       0.03311
+      ],
+      "change_usd_shown": [
+       6472,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       6571.68,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       6570,
+       null
+      ],
+      "change_usd": [
+       -4510.01,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -4510,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       97.4,
+       0.213
+      ],
+      "previous_usd_shown": [
+       98,
+       null
+      ],
+      "change_usd": [
+       215.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       215,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       27.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       27,
+       null
+      ],
+      "change_usd": [
+       -27.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       -27,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       19371.45,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       19371,
+       null
+      ],
+      "change_total_usd_shown": [
+       3565,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       11894,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -2907,
+       null
+      ],
+      "production_days_previous": [
+       21,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-p2-all",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "fiscal",
+     "anchor": "2026-09-14"
+    },
+    "shift": null
+   },
+   "note": "The 4-4-5 period before the one asked, all shifts: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       11374.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       11375,
+       null
+      ],
+      "change_usd": [
+       83.2,
+       0.426
+      ],
+      "change_usd_shown": [
+       79,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       14487.88,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       14486,
+       null
+      ],
+      "change_usd": [
+       22399.773,
+       0.03311
+      ],
+      "change_usd_shown": [
+       22403,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       18561.09,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       18559,
+       null
+      ],
+      "change_usd": [
+       -10891.25,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -10891,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       516.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       518,
+       null
+      ],
+      "change_usd": [
+       1055.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       1054,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       27.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       27,
+       null
+      ],
+      "change_usd": [
+       47.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       48,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       44965.97,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       44965,
+       null
+      ],
+      "change_total_usd_shown": [
+       12693,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       30479,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -9710,
+       null
+      ],
+      "production_days_previous": [
+       20,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-p2-shift-1",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "fiscal",
+     "anchor": "2026-09-14"
+    },
+    "shift": 1
+   },
+   "note": "The 4-4-5 period before the one asked, shift 1: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       3662.8,
+       0.213
+      ],
+      "previous_usd_shown": [
+       3663,
+       null
+      ],
+      "change_usd": [
+       -1106.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       -1107,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       2462.713,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       2461,
+       null
+      ],
+      "change_usd": [
+       10459.1685,
+       0.03311
+      ],
+      "change_usd_shown": [
+       10461,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       5896.96,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       5897,
+       null
+      ],
+      "change_usd": [
+       -2938.09,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -2938,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       274.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       275,
+       null
+      ],
+      "change_usd": [
+       410.4,
+       0.426
+      ],
+      "change_usd_shown": [
+       410,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       12296.47,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       12296,
+       null
+      ],
+      "change_total_usd_shown": [
+       6826,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       9835,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -3635,
+       null
+      ],
+      "production_days_previous": [
+       20,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-p2-shift-2",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "fiscal",
+     "anchor": "2026-09-14"
+    },
+    "shift": 2
+   },
+   "note": "The 4-4-5 period before the one asked, shift 2: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       2688.8,
+       0.213
+      ],
+      "previous_usd_shown": [
+       2688,
+       null
+      ],
+      "change_usd": [
+       762.2,
+       0.426
+      ],
+      "change_usd_shown": [
+       761,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       4901.149,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       4902,
+       null
+      ],
+      "change_usd": [
+       7488.965,
+       0.03311
+      ],
+      "change_usd_shown": [
+       7491,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       6660.77,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       6660,
+       null
+      ],
+      "change_usd": [
+       -4241.44,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -4241,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       144.6,
+       0.213
+      ],
+      "previous_usd_shown": [
+       145,
+       null
+      ],
+      "change_usd": [
+       473.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       473,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       0.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       74.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       75,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       14395.32,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       14395,
+       null
+      ],
+      "change_total_usd_shown": [
+       4559,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       9493,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -2932,
+       null
+      ],
+      "production_days_previous": [
+       20,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-p2-shift-3",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "fiscal",
+     "anchor": "2026-09-14"
+    },
+    "shift": 3
+   },
+   "note": "The 4-4-5 period before the one asked, shift 3: each lever's dollars above standard there and the change, priced on its own cells and never annualized.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       5022.4,
+       0.213
+      ],
+      "previous_usd_shown": [
+       5024,
+       null
+      ],
+      "change_usd": [
+       427.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       425,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       7124.018,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       7123,
+       null
+      ],
+      "change_usd": [
+       4451.6395,
+       0.03311
+      ],
+      "change_usd_shown": [
+       4451,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       6003.36,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       6002,
+       null
+      ],
+      "change_usd": [
+       -3711.73,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -3712,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       97.4,
+       0.213
+      ],
+      "previous_usd_shown": [
+       98,
+       null
+      ],
+      "change_usd": [
+       170.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       171,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       27.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       27,
+       null
+      ],
+      "change_usd": [
+       -27.0,
+       0.426
+      ],
+      "change_usd_shown": [
+       -27,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       18274.18,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       18274,
+       null
+      ],
+      "change_total_usd_shown": [
+       1308,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       11151,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -3143,
+       null
+      ],
+      "production_days_previous": [
+       20,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-week-0914-shift-2-rates",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": 2
+   },
+   "rates": "paper:60,hour:1350.5,margin:35,trim:3.1",
+   "note": "At other rates and a 3.1% trim target: the previous week's trim lever is its cells' gaps to the new target.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       12.379583,
+       2.147234
+      ],
+      "previous_usd_shown": [
+       12,
+       null
+      ],
+      "change_usd": [
+       1097.731417,
+       4.294468
+      ],
+      "change_usd_shown": [
+       1100,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3.1% target": {
+      "previous_usd": [
+       2440.434,
+       0.020595
+      ],
+      "previous_usd_shown": [
+       2441,
+       null
+      ],
+      "change_usd": [
+       822.486,
+       0.04119
+      ],
+      "change_usd_shown": [
+       821,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.021016
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.042032
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       657.42,
+       0.021016
+      ],
+      "previous_usd_shown": [
+       657,
+       null
+      ],
+      "change_usd": [
+       -51.82,
+       0.042032
+      ],
+      "change_usd_shown": [
+       -52,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       340.326,
+       2.147234
+      ],
+      "previous_usd_shown": [
+       340,
+       null
+      ],
+      "change_usd": [
+       -232.96125,
+       4.294468
+      ],
+      "change_usd_shown": [
+       -232,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       83.956083,
+       2.147234
+      ],
+      "previous_usd_shown": [
+       84,
+       null
+      ],
+      "change_usd": [
+       -83.956083,
+       4.294468
+      ],
+      "change_usd_shown": [
+       -84,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       3534.52,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       3534,
+       null
+      ],
+      "change_total_usd_shown": [
+       1553,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       1093,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       732,
+       null
+      ],
+      "production_days_previous": [
+       5,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-september-supervisor",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "month",
+     "anchor": "2026-09-14"
+    },
+    "shift": null,
+    "lens": "supervisor"
+   },
+   "note": "The supervisor lens keeps its own order and total: the previous total beside its headline is its controllable levers'.",
+   "expect": {
+    "coverage": "complete",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       12180.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       12181,
+       null
+      ],
+      "change_usd": [
+       1491.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       1488,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       15797.5345,
+       0.016555
+      ],
+      "previous_usd_shown": [
+       15796,
+       null
+      ],
+      "change_usd": [
+       28478.4115,
+       0.03311
+      ],
+      "change_usd_shown": [
+       28482,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       0.0,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0.0,
+       0.033858
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       20309.99,
+       0.016929
+      ],
+      "previous_usd_shown": [
+       20308,
+       null
+      ],
+      "change_usd": [
+       -13215.96,
+       0.033858
+      ],
+      "change_usd_shown": [
+       -13216,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       516.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       518,
+       null
+      ],
+      "change_usd": [
+       1159.8,
+       0.426
+      ],
+      "change_usd_shown": [
+       1159,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       27.0,
+       0.213
+      ],
+      "previous_usd_shown": [
+       27,
+       null
+      ],
+      "change_usd": [
+       47.6,
+       0.426
+      ],
+      "change_usd_shown": [
+       48,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       48830.52,
+       0.066
+      ],
+      "previous_total_usd_shown": [
+       48830,
+       null
+      ],
+      "change_total_usd_shown": [
+       17961,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       33034,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       -10521,
+       null
+      ],
+      "production_days_previous": [
+       21,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-previous-first-week-unavailable",
+   "type": "value",
+   "mode": "offline",
+   "day": "2025-01-01",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2025-01-01"
+    },
+    "shift": null
+   },
+   "note": "The records' first week: the week before is outside the records, so every previous figure is None, never zero.",
+   "expect": {
+    "coverage": "partial",
+    "values": {
+     "rows:lever=Speed under the grade baseline": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "rows:lever=Side trim over the 3% target": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "previous_usd": [
+       null,
+       null
+      ],
+      "previous_usd_shown": [
+       null,
+       null
+      ],
+      "change_usd": [
+       null,
+       null
+      ],
+      "change_usd_shown": [
+       null,
+       null
+      ]
+     },
+     "$": {
+      "previous_total_usd": [
+       null,
+       null
+      ],
+      "previous_total_usd_shown": [
+       null,
+       null
+      ],
+      "change_total_usd_shown": [
+       null,
+       null
+      ],
+      "production_days_previous": [
+       null,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
    "id": "value-review-day-0930",
    "type": "value",
    "mode": "offline",
@@ -62911,6 +65215,1101 @@
       ],
       "total_contribution_usd_shown": [
        2020,
+       null
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "value-dollars-opportunities-week-0914-shift-2-client",
+   "type": "value",
+   "mode": "offline",
+   "day": "2026-09-14",
+   "tool": "get_opportunities",
+   "arguments": {
+    "window": {
+     "period": "week",
+     "anchor": "2026-09-14"
+    },
+    "shift": 2
+   },
+   "rates": "paper:60,hour:1350.5,margin:35,trim:3.1",
+   "note": "The card re-prices this week's levers, and the previous week beside each (issue #94), in the browser at paper $60, machine time $1,350.50, a $35 margin and a 3.1% trim target; the server's own answer at those rates must give the same figures, field for field.",
+   "expect": {
+    "coverage": "complete",
+    "row_count": 13,
+    "values": {
+     "rows:lever=Side trim over the 3.1% target": {
+      "rank": [
+       1,
+       null
+      ],
+      "quantity": [
+       54382,
+       null
+      ],
+      "paper_usd": [
+       3262.92,
+       null
+      ],
+      "machine_time_usd": [
+       0,
+       null
+      ],
+      "usd": [
+       3262.92,
+       null
+      ],
+      "usd_per_year": [
+       112800,
+       null
+      ],
+      "msf_not_made": [
+       0,
+       null
+      ],
+      "contribution_usd": [
+       0,
+       null
+      ],
+      "contribution_usd_per_year": [
+       0,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "54,382.0 sq ft = 54.382 MSF x $60/MSF paper = $3,262.92; contribution 0.000 MSF not made x $35/MSF = $0.00 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.436,
+       null
+      ],
+      "usd_shown": [
+       3262,
+       null
+      ],
+      "control": [
+       "schedule-driven",
+       null
+      ],
+      "control_note": [
+       "the order mix and its web widths",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       2440.43,
+       null
+      ],
+      "previous_usd_shown": [
+       2441,
+       null
+      ],
+      "change_usd": [
+       822.49,
+       null
+      ],
+      "change_usd_shown": [
+       821,
+       null
+      ]
+     },
+     "rows:lever=Speed under the grade baseline": {
+      "rank": [
+       2,
+       null
+      ],
+      "quantity": [
+       49.32,
+       null
+      ],
+      "paper_usd": [
+       null,
+       null
+      ],
+      "machine_time_usd": [
+       1110.11,
+       null
+      ],
+      "usd": [
+       1110.11,
+       null
+      ],
+      "usd_per_year": [
+       65023,
+       null
+      ],
+      "msf_not_made": [
+       266.328,
+       null
+      ],
+      "contribution_usd": [
+       9321.48,
+       null
+      ],
+      "contribution_usd_per_year": [
+       545778,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "49.32 min x $1,350.5/hr machine time = $1,110.11; contribution 266.328 MSF not made x $35/MSF = $9,321.48 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       2.055,
+       null
+      ],
+      "usd_shown": [
+       1112,
+       null
+      ],
+      "control": [
+       "controllable",
+       null
+      ],
+      "control_note": [
+       "speed under the grade baseline",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       12.38,
+       null
+      ],
+      "previous_usd_shown": [
+       12,
+       null
+      ],
+      "change_usd": [
+       1097.73,
+       null
+      ],
+      "change_usd_shown": [
+       1100,
+       null
+      ]
+     },
+     "rows:lever=Dry end over the 1% target": {
+      "rank": [
+       3,
+       null
+      ],
+      "quantity": [
+       9437.7,
+       null
+      ],
+      "paper_usd": [
+       566.26,
+       null
+      ],
+      "machine_time_usd": [
+       39.34,
+       null
+      ],
+      "usd": [
+       605.6,
+       null
+      ],
+      "usd_per_year": [
+       37063,
+       null
+      ],
+      "msf_not_made": [
+       9.438,
+       null
+      ],
+      "contribution_usd": [
+       330.32,
+       null
+      ],
+      "contribution_usd_per_year": [
+       20233,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "9,437.7 sq ft = 9.438 MSF x $60/MSF paper = $566.26; 9.438 MSF / 5.4 MSF per min = 1.75 min x $1,350.5/hr machine time = $39.34; $566.26 + $39.34 = $605.60; contribution 9.438 MSF not made x $35/MSF = $330.32 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.0757,
+       null
+      ],
+      "usd_shown": [
+       605,
+       null
+      ],
+      "control": [
+       "controllable",
+       null
+      ],
+      "control_note": [
+       "bond: temperature; warp: temperature; misalignment: slitter, scorer and knife; moisture: steam and temperature along the machine; other: board surface; handling after the knife; paper as received, partly controllable (receiving and roll prep); pre-print",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       657.42,
+       null
+      ],
+      "previous_usd_shown": [
+       657,
+       null
+      ],
+      "change_usd": [
+       -51.82,
+       null
+      ],
+      "change_usd_shown": [
+       -52,
+       null
+      ]
+     },
+     "rows:lever=Operator downtime over the 2.5% band": {
+      "rank": [
+       4,
+       null
+      ],
+      "quantity": [
+       4.77,
+       null
+      ],
+      "paper_usd": [
+       null,
+       null
+      ],
+      "machine_time_usd": [
+       107.36,
+       null
+      ],
+      "usd": [
+       107.36,
+       null
+      ],
+      "usd_per_year": [
+       8434,
+       null
+      ],
+      "msf_not_made": [
+       25.758,
+       null
+      ],
+      "contribution_usd": [
+       901.53,
+       null
+      ],
+      "contribution_usd_per_year": [
+       70762,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "4.77 min x $1,350.5/hr machine time = $107.36; contribution 25.758 MSF not made x $35/MSF = $901.53 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.1987,
+       null
+      ],
+      "usd_shown": [
+       108,
+       null
+      ],
+      "control": [
+       "controllable",
+       null
+      ],
+      "control_note": [
+       "operator downtime, the order changes included",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       340.33,
+       null
+      ],
+      "previous_usd_shown": [
+       340,
+       null
+      ],
+      "change_usd": [
+       -232.97,
+       null
+      ],
+      "change_usd_shown": [
+       -232,
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime over the 2.5% band": {
+      "rank": [
+       5,
+       null
+      ],
+      "quantity": [
+       0,
+       null
+      ],
+      "paper_usd": [
+       null,
+       null
+      ],
+      "machine_time_usd": [
+       0,
+       null
+      ],
+      "usd": [
+       0,
+       null
+      ],
+      "usd_per_year": [
+       1440,
+       null
+      ],
+      "msf_not_made": [
+       0,
+       null
+      ],
+      "contribution_usd": [
+       0,
+       null
+      ],
+      "contribution_usd_per_year": [
+       12085,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "0.00 min x $1,350.5/hr machine time = $0.00; contribution 0.000 MSF not made x $35/MSF = $0.00 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0,
+       null
+      ],
+      "usd_shown": [
+       0,
+       null
+      ],
+      "control": [
+       "controllable",
+       null
+      ],
+      "control_note": [
+       "unplanned maintenance: breakdowns and faults",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       83.96,
+       null
+      ],
+      "previous_usd_shown": [
+       84,
+       null
+      ],
+      "change_usd": [
+       -83.96,
+       null
+      ],
+      "change_usd_shown": [
+       -84,
+       null
+      ]
+     },
+     "rows:lever=Shear over the 0.75% target": {
+      "rank": [
+       6,
+       null
+      ],
+      "quantity": [
+       0,
+       null
+      ],
+      "paper_usd": [
+       0,
+       null
+      ],
+      "machine_time_usd": [
+       0,
+       null
+      ],
+      "usd": [
+       0,
+       null
+      ],
+      "usd_per_year": [
+       0,
+       null
+      ],
+      "msf_not_made": [
+       0,
+       null
+      ],
+      "contribution_usd": [
+       0,
+       null
+      ],
+      "contribution_usd_per_year": [
+       0,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "0.0 sq ft = 0.000 MSF x $60/MSF paper = $0.00; 0.000 MSF / 5.4 MSF per min = 0.00 min x $1,350.5/hr machine time = $0.00; $0.00 + $0.00 = $0.00; contribution 0.000 MSF not made x $35/MSF = $0.00 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0,
+       null
+      ],
+      "usd_shown": [
+       0,
+       null
+      ],
+      "control": [
+       "controllable",
+       null
+      ],
+      "control_note": [
+       "sequencing",
+       null
+      ],
+      "apart": [
+       null,
+       null
+      ],
+      "previous_usd": [
+       0,
+       null
+      ],
+      "previous_usd_shown": [
+       0,
+       null
+      ],
+      "change_usd": [
+       0,
+       null
+      ],
+      "change_usd_shown": [
+       0,
+       null
+      ]
+     },
+     "rows:lever=Side trim at standard (up to 3.1% of gross)": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       385310.6,
+       null
+      ],
+      "paper_usd": [
+       23118.64,
+       null
+      ],
+      "machine_time_usd": [
+       0,
+       null
+      ],
+      "usd": [
+       23118.64,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       0,
+       null
+      ],
+      "contribution_usd": [
+       0,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "$26,381.56 all recorded less $3,262.92 above standard = $23,118.64 at standard; contribution $0.00 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       3.0893,
+       null
+      ],
+      "usd_shown": [
+       23119,
+       null
+      ],
+      "apart": [
+       "at-standard",
+       null
+      ]
+     },
+     "rows:lever=Dry end at standard (up to 1% of the yield)": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       115593.3,
+       null
+      ],
+      "paper_usd": [
+       6935.6,
+       null
+      ],
+      "machine_time_usd": [
+       481.82,
+       null
+      ],
+      "usd": [
+       7417.42,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       115.593,
+       null
+      ],
+      "contribution_usd": [
+       4045.77,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "$8,023.02 all recorded less $605.60 above standard = $7,417.42 at standard; contribution $4,045.77 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.9268,
+       null
+      ],
+      "usd_shown": [
+       7418,
+       null
+      ],
+      "apart": [
+       "at-standard",
+       null
+      ]
+     },
+     "rows:lever=Shear at standard (up to 0.75% of gross)": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       64108.4,
+       null
+      ],
+      "paper_usd": [
+       3846.5,
+       null
+      ],
+      "machine_time_usd": [
+       267.22,
+       null
+      ],
+      "usd": [
+       4113.72,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       64.108,
+       null
+      ],
+      "contribution_usd": [
+       2243.79,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "$4,113.72 all recorded less $0.00 above standard = $4,113.72 at standard; contribution $2,243.79 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.514,
+       null
+      ],
+      "usd_shown": [
+       4113,
+       null
+      ],
+      "apart": [
+       "at-standard",
+       null
+      ]
+     },
+     "rows:lever=Operator downtime within its 2.5% band": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       42.73,
+       null
+      ],
+      "paper_usd": [
+       null,
+       null
+      ],
+      "machine_time_usd": [
+       961.79,
+       null
+      ],
+      "usd": [
+       961.79,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       230.742,
+       null
+      ],
+      "contribution_usd": [
+       8075.97,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "$1,069.15 all recorded less $107.36 above standard = $961.79 at standard; contribution $8,075.97 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       1.7804,
+       null
+      ],
+      "usd_shown": [
+       961,
+       null
+      ],
+      "apart": [
+       "at-standard",
+       null
+      ]
+     },
+     "rows:lever=Maintenance downtime within its 2.5% band": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       32.07,
+       null
+      ],
+      "paper_usd": [
+       null,
+       null
+      ],
+      "machine_time_usd": [
+       721.84,
+       null
+      ],
+      "usd": [
+       721.84,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       173.178,
+       null
+      ],
+      "contribution_usd": [
+       6061.23,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "$721.84 all recorded less $0.00 above standard = $721.84 at standard; contribution $6,061.23 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       1.3362,
+       null
+      ],
+      "usd_shown": [
+       722,
+       null
+      ],
+      "apart": [
+       "at-standard",
+       null
+      ]
+     },
+     "rows:lever=Cutoff-knife and stacker waste boards": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       23060,
+       null
+      ],
+      "paper_usd": [
+       1383.6,
+       null
+      ],
+      "machine_time_usd": [
+       96.12,
+       null
+      ],
+      "usd": [
+       1479.72,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       23.06,
+       null
+      ],
+      "contribution_usd": [
+       807.1,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "23,060.0 sq ft = 23.060 MSF x $60/MSF paper = $1,383.60; 23.060 MSF / 5.4 MSF per min = 4.27 min x $1,350.5/hr machine time = $96.12; $1,383.60 + $96.12 = $1,479.72; contribution 23.060 MSF not made x $35/MSF = $807.10 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.1849,
+       null
+      ],
+      "usd_shown": [
+       1481,
+       null
+      ],
+      "apart": [
+       "no-band",
+       null
+      ]
+     },
+     "rows:lever=Changeover rejects (counted with shear)": {
+      "rank": [
+       null,
+       null
+      ],
+      "quantity": [
+       18567.3,
+       null
+      ],
+      "paper_usd": [
+       1114.04,
+       null
+      ],
+      "machine_time_usd": [
+       77.39,
+       null
+      ],
+      "usd": [
+       1191.43,
+       null
+      ],
+      "usd_per_year": [
+       null,
+       null
+      ],
+      "msf_not_made": [
+       18.567,
+       null
+      ],
+      "contribution_usd": [
+       649.86,
+       null
+      ],
+      "contribution_usd_per_year": [
+       null,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "usd_basis": [
+       "18,567.3 sq ft = 18.567 MSF x $60/MSF paper = $1,114.04; 18.567 MSF / 5.4 MSF per min = 3.44 min x $1,350.5/hr machine time = $77.39; $1,114.04 + $77.39 = $1,191.43; contribution 18.567 MSF not made x $35/MSF = $649.86 (not added)",
+       null
+      ],
+      "share_of_window_pct": [
+       0.1489,
+       null
+      ],
+      "usd_shown": [
+       1191,
+       null
+      ],
+      "apart": [
+       "no-band",
+       null
+      ]
+     },
+     "$": {
+      "total_usd": [
+       5085.99,
+       null
+      ],
+      "total_paper_usd": [
+       3829.18,
+       null
+      ],
+      "total_machine_time_usd": [
+       1256.81,
+       null
+      ],
+      "total_usd_per_year": [
+       224760,
+       null
+      ],
+      "total_contribution_usd": [
+       10553.33,
+       null
+      ],
+      "contribution_status": [
+       "set",
+       null
+      ],
+      "provenance": [
+       "Rates: paper $60/MSF (yours), machine time $1,350.5/hr (yours), margin $35/MSF (yours), trim target 3.1% (yours).",
+       null
+      ],
+      "buckets": [
+       [
+        {
+         "bucket": "Trim",
+         "usd": 3262.92,
+         "usd_per_year": 112800,
+         "usd_shown": 3262
+        },
+        {
+         "bucket": "Speed",
+         "usd": 1110.11,
+         "usd_per_year": 65023,
+         "usd_shown": 1112
+        },
+        {
+         "bucket": "Dry-end",
+         "usd": 605.6,
+         "usd_per_year": 37063,
+         "usd_shown": 605
+        },
+        {
+         "bucket": "Operator stops",
+         "usd": 107.36,
+         "usd_per_year": 8434,
+         "usd_shown": 108
+        },
+        {
+         "bucket": "Maintenance stops",
+         "usd": 0,
+         "usd_per_year": 1440,
+         "usd_shown": 0
+        },
+        {
+         "bucket": "Shear",
+         "usd": 0,
+         "usd_per_year": 0,
+         "usd_shown": 0
+        }
+       ],
+       null
+      ],
+      "area_sqft": [
+       63819.7,
+       null
+      ],
+      "area_msf": [
+       63.82,
+       null
+      ],
+      "stop_minutes": [
+       4.77,
+       null
+      ],
+      "speed_minutes": [
+       49.32,
+       null
+      ],
+      "waste_run_minutes": [
+       1.75,
+       null
+      ],
+      "machine_minutes": [
+       55.84,
+       null
+      ],
+      "msf_not_made": [
+       301.524,
+       null
+      ],
+      "at_standard_usd": [
+       36333.41,
+       null
+      ],
+      "all_in_usd": [
+       44090.55,
+       null
+      ],
+      "ptd_usd": [
+       13110.86,
+       null
+      ],
+      "ptd_usd_per_year": [
+       224760,
+       null
+      ],
+      "total_usd_shown": [
+       5087,
+       null
+      ],
+      "total_paper_usd_shown": [
+       3830,
+       null
+      ],
+      "total_machine_time_usd_shown": [
+       1257,
+       null
+      ],
+      "at_standard_usd_shown": [
+       36333,
+       null
+      ],
+      "all_in_usd_shown": [
+       44092,
+       null
+      ],
+      "ptd_usd_shown": [
+       13111,
+       null
+      ],
+      "total_contribution_usd_shown": [
+       10553,
+       null
+      ],
+      "previous_total_usd": [
+       3534.52,
+       null
+      ],
+      "previous_total_usd_shown": [
+       3534,
+       null
+      ],
+      "change_total_usd_shown": [
+       1553,
+       null
+      ],
+      "previous_controllable_usd_shown": [
+       1093,
+       null
+      ],
+      "change_controllable_usd_shown": [
+       732,
+       null
+      ],
+      "controllable_usd": [
+       1823.07,
+       null
+      ],
+      "controllable_usd_shown": [
+       1825,
+       null
+      ],
+      "controllable_usd_per_year": [
+       111960,
        null
       ]
      }
