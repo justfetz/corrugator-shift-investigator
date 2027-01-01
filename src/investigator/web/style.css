@@ -500,6 +500,7 @@ footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--rule);font-fa
  #question{flex:1 1 55%;order:1;padding:0 6px}#submit{order:2}#status{order:3;flex:1 1 40%;max-width:none}.analyst{order:4}.rail-toggle{order:5}
  .askbar .secondary{height:36px;min-height:36px;font-size:13px}
  .answer{padding:14px}#card-title{font-size:18px}
+ .looking{font-size:12px}.resolved-line{font-size:12px}   /* at 390 px the top sentence stays one line and the resolved line two (#87) */
  .earlier{padding:10px 14px}
  .guide-grid{grid-template-columns:1fr}
  .section-heading{align-items:start;flex-direction:column}
