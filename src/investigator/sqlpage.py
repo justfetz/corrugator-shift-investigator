@@ -364,11 +364,11 @@ def figures(root, store=None):
            'store.first': store._first.isoformat(), 'store.last': store._last.isoformat(),
            'question': _code(QUESTION), 'example.id': _code(EXAMPLE), 'example.question': f'"{example["question"]}"'}
 
-    # Terms (the coordinator's review of PR #191, item 7): the Window control's choices, the 4-4-5 period, from the code that holds them
+    # Terms (the coordinator's review of PR #191, item 7): the Period control's choices, the 4-4-5 period, from the code that holds them
     from .record_store import FISCAL_START, fiscal_period
     windows = dict(_segments('period'))
     if list(windows) != ['day', 'week', 'month', 'accounting']:
-        raise PageError(f'the Window control offers {list(windows)}: the page describes day, week, month and the accounting period')
+        raise PageError(f'the Period control offers {list(windows)}: the page describes day, week, month and the accounting period')
     out['window.day'], out['window.week'], out['window.month'], out['window.fiscal'] = (_code(windows[k]) for k in windows)
     periods, moment = [], FISCAL_START
     while not periods or fiscal_period(moment)[2] == 0:

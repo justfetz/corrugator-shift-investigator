@@ -241,7 +241,7 @@ def _words(text):
 
 
 def page_of(context):
-    """The page a reading is made on, the cache's key: its day, shift, scope, Window control and the visitor's rates (a reading's
+    """The page a reading is made on, the cache's key: its day, shift, scope, Period control and the visitor's rates (a reading's
     address carries the rates, so one visitor's never reach another's answer)."""
     return (context.production_day, context.shift, getattr(context, 'scope', 'shift'), getattr(context, 'period', 'day'),
             tuple(sorted((getattr(context, 'rates', None) or {}).items())))

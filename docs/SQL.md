@@ -8,7 +8,7 @@ Some words first. The **semantic model** ([its page](../src/investigator/semanti
 
 ## The worked question
 
-The question {{question}}, asked on the golden page: the page's controls set to the production day {{page.day}}, shift {{page.shift}}, and the Window control on {{window.day}}. The Window control picks the span the page's own cards read: {{window.day}} reads the selected production day, {{window.week}} its Monday-to-Friday week, {{window.month}} its calendar month, and {{window.fiscal}} {{term.fiscal}}. Its answer has an address, as every answer does ([the URL grammar](URLS.md)): {{address}}.
+The question {{question}}, asked on the golden page: the page's controls set to the production day {{page.day}}, shift {{page.shift}}, and the Period control on {{window.day}}. The Period control picks the span the page's own cards read: {{window.day}} reads the selected production day, {{window.week}} its Monday-to-Friday week, {{window.month}} its calendar month, and {{window.fiscal}} {{term.fiscal}}. Its answer has an address, as every answer does ([the URL grammar](URLS.md)): {{address}}.
 
 1. [The question and its reading](#the-question-and-its-reading): the plan the words are read into.
 1. [Who makes the reading](#who-makes-the-reading): the offline routers today, a model that writes plans after [#172](https://github.com/justfetz/corrugator-shift-investigator/issues/172).
