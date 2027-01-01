@@ -144,8 +144,6 @@ function message(label, paragraphs, cls='', rec=null) {
 // request payload reads; the segmented buttons and the sentence are views over them.
 const WEEKDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const MONTHS_LONG=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const SHIFT_HOURS={1:'07:00–15:00',2:'15:00–23:00',3:'23:00–07:00 next day'};
 const SEGMENTS={period:[['day','Day'],['week','Week'],['month','Month'],['accounting','4-4-5']],shift:[['1','1 · 7–3'],['2','2 · 3–11'],['3','3 · 11–7'],['all','All']]};
 const segButtons={period:[],shift:[]};
 const utc=iso=>new Date(iso+'T00:00:00Z');
@@ -153,7 +151,6 @@ const iso=d=>d.toISOString().slice(0,10);
 const addDays=(d,n)=>new Date(d.getTime()+n*86400000);
 const dayText=(d,{weekday=true,year=true,long=false}={})=>`${weekday?(long?WEEKDAYS[d.getUTCDay()]:WEEKDAYS[d.getUTCDay()].slice(0,3))+' ':''}${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year?' '+d.getUTCFullYear():''}`;
 function storeDays(){ return config&&Array.isArray(config.days)&&config.days.length?config.days:null; }
-function firstStoreDay(){ return (config&&config.first_day)||(storeDays()||[])[0]||null; }
 function lastStoreDay(){ return (config&&config.last_day)||(storeDays()||[]).slice(-1)[0]||null; }
 // Why a date cannot be selected, or null when it is a production day of the store.
 function dayRejection(value, days){
@@ -165,67 +162,13 @@ function dayRejection(value, days){
  if(days&&days.length&&!days.includes(value))return `${dayText(d,{long:true})} is outside the record store.${range}`;
  return null;
 }
-function weekOf(d){ const monday=addDays(d,-((d.getUTCDay()+6)%7)); return [monday,addDays(monday,4)]; }
-// ---- Windows (issue #137): under Week, Month or 4-4-5 the day field is greyed, its label names the window and ‹ › step
-// by it. The 4-4-5 calendar is record_store.fiscal_period's: 52-week years of quarters of 4, 4 and 5 weeks, year 0 starting
-// on FISCAL_START, the prior year 52 weeks earlier (tests/test_landing.py holds the two to one anchor).
-const FISCAL_START='2026-08-03', FISCAL_WEEKS=[4,4,5];
-function fiscalPeriod(d){
- const weeks=Math.floor(Math.round((d-utc(FISCAL_START))/86400000)/7), year=Math.floor(weeks/52), week=weeks-52*year, yearStart=addDays(utc(FISCAL_START),364*year);
- for(let n=0,first=0;n<12;first+=FISCAL_WEEKS[n%3],n++){ const len=FISCAL_WEEKS[n%3]; if(week<first+len){ const start=addDays(yearStart,7*first); return {start,end:addDays(start,7*len-1),year,number:n+1,yearStart}; } }
- return null;
-}
-// The calendar dates [first, last] of the window of `period` that holds the date d.
-function periodBounds(d,period){
- if(period==='week'){ const monday=weekOf(d)[0]; return [monday,addDays(monday,6)]; }
- if(period==='month')return [new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)),new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0))];
- if(period==='accounting'){ const f=fiscalPeriod(d); return [f.start,f.end]; }
- return [d,d];
-}
-// The day field's label under a window: "Week of 2026-09-14", "September 2026", "4-4-5 period 2"; null under Day.
-function periodName(day,period){
- const d=utc(day); if(Number.isNaN(d.getTime()))return null;
- if(period==='week')return `Week of ${iso(weekOf(d)[0])}`;
- if(period==='month')return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
- if(period==='accounting'){ const f=fiscalPeriod(d); return `4-4-5 period ${f.number}`+(f.year===0?'':f.year===-1?' of the prior year':` of the year starting ${iso(f.yearStart)}`); }
- return null;
-}
-// Where ‹ or › moves the anchor under a window: the first production day of the next window that holds one, or of the
-// previous one; null at the ends of the store. The address then names that window by its first production day.
-function periodStep(direction){
- const days=storeDays(), period=$('period').value, d=utc($('day').value); if(!days||period==='day'||Number.isNaN(d.getTime()))return null;
- const [first,last]=periodBounds(d,period).map(iso);
- if(direction>0)return days.find(x=>x>last)||null;
- const before=days.filter(x=>x<first); if(!before.length)return null;
- const start=iso(periodBounds(utc(before[before.length-1]),period)[0]);
- return days.find(x=>x>=start)||null;
-}
-function spanText(a,b){ return a.getUTCMonth()===b.getUTCMonth()?`Mon ${a.getUTCDate()} – Fri ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]} ${b.getUTCFullYear()}`:`Mon ${dayText(a,{weekday:false,year:false})} – Fri ${dayText(b,{weekday:false})}`; }
-// The plain-English read-back of the selected scope: window, shift, hours and the comparison base.
-function scopeSentence(state){
- const {day,period,shift,scope}=state, days=state.days||null, first=state.first_day||(days&&days[0])||null;
- const d=utc(day); if(Number.isNaN(d.getTime()))return 'Choose a production day.';
- const who=scope==='day'?'all three shifts':`shift ${shift}`;
- const before=(start)=>first&&iso(start)<first;
- if(period==='day'){
-  let prev=addDays(d,-1); while(prev.getUTCDay()===0||prev.getUTCDay()===6)prev=addDays(prev,-1);
-  const hours=scope==='day'?'24 hours from 07:00':SHIFT_HOURS[shift]||'';
-  const cmp=before(prev)?'first day in the store, nothing earlier to compare':`compared with ${dayText(prev,{year:false,long:true})}`;
-  return `${dayText(d,{long:true})} · ${who} · ${hours} · ${cmp}`;
- }
- if(period==='week'){
-  const [a,b]=weekOf(d), [pa,pb]=[addDays(a,-7),addDays(b,-7)];
-  const cmp=before(pb)?'no earlier week in the store, comparison withheld':`compared with the week of ${spanText(pa,pb)}`;
-  return `Week of ${spanText(a,b)} · ${who} · ${cmp}`;
- }
- if(period==='month'){
-  const prev=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1)), prevEnd=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),0));
-  const cmp=before(prevEnd)?'no earlier month in the store, comparison withheld':`compared with ${MONTHS_LONG[prev.getUTCMonth()]} ${prev.getUTCFullYear()}`;
-  return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${who} · ${cmp}`;
- }
- return `4-4-5 accounting period containing ${dayText(d,{long:true})} · ${who} · the exact window and its predecessor are shown in the report`;
-}
-function currentScope(){ return {day:$('day').value,period:$('period').value,shift:Number($('shift').value),scope:$('scope').value,days:storeDays(),first_day:firstStoreDay()}; }
+// ---- The resolved window (issue #87): what the selection means, said where the choice is made. web/resolved.js does the
+// arithmetic on /api/config's calendar and days (periods.client_calendar), the same rule as periods.window, with no
+// request; before the config has loaded the lines are empty. Under Week, Month or 4-4-5 the day field is greyed and
+// labelled Anchor day, and ‹ › step by the period to the first production day of the window before or after (#137).
+function railCalendar(){ return Resolved.calendar(config); }
+function periodStep(direction){ const period=$('period').value; return period==='day'?null:Resolved.step(railCalendar(),$('day').value,period,direction); }
+function currentScope(){ return {day:$('day').value,period:$('period').value,shift:Number($('shift').value),scope:$('scope').value}; }
 function renderSegments(){
  for(const [group,options] of Object.entries(SEGMENTS)){
   const box=$(group+'-seg'); if(!box)continue; box.replaceChildren(); segButtons[group]=[];
@@ -349,16 +292,17 @@ function stepDay(direction){
 }
 const PERIOD_NOUN={day:'day',week:'week',month:'month',accounting:'4-4-5 period'};
 function updateScope(){
- const ranged=$('period').value!=='day', live=isLive();
- $('scope-help').textContent=scopeSentence(currentScope());
+ const ranged=$('period').value!=='day', live=isLive(), state=currentScope(), c=railCalendar(), resolved=Resolved.line(c,state);
+ $('resolved').textContent=resolved.text; $('resolved-compare').textContent=resolved.compare;   // the resolved line and what the answer compares with (#87)
+ $('looking').textContent=Resolved.sentence(c,state);   // the selection in words, above the transcript
  $('mode').disabled=!!(config&&config.public);syncKeyLabel();syncSegments();   // public: the model is Ask the analyst, never a mode (#23)
  const days=storeDays(), index=days?days.indexOf($('day').value):-1;
  if(ranged){ $('day-prev').disabled=!periodStep(-1); $('day-next').disabled=!periodStep(1); }
  else { $('day-prev').disabled=!days||index<=0; $('day-next').disabled=!days||index<0||index>=days.length-1; }   // the ends of the store, never a busy state (#63)
- // Under a window the answer covers the whole window, so the day is greyed and out of the tab order, and its label
- // names the window; Day gives the field back (#137).
- const name=ranged?periodName($('day').value,$('period').value):null, step=ranged?PERIOD_NOUN[$('period').value]||'period':'production day';
- $('day-label').textContent=name||'Production day'; $('day-label').className=name?'field-label period-name':'field-label';
+ // Under a window the answer covers the whole window, so the day is greyed and out of the tab order: it is the anchor the
+ // period is resolved from (#137, #87). Day gives the field back.
+ const step=ranged?PERIOD_NOUN[$('period').value]||'period':'production day';
+ $('day-label').textContent=ranged?'Anchor day':'Day';
  $('day').disabled=ranged; $('day').setAttribute('aria-disabled',String(ranged)); $('day').setAttribute('tabindex',ranged?'-1':'0');
  for(const [id,word] of [['day-prev','Previous'],['day-next','Next']]){ $(id).setAttribute('aria-label',`${word} ${step}`); $(id).setAttribute('title',`${word} ${step}`); }
  $('mode-badge').textContent=live?`Synthetic data / ${provider().name} selected`:'Synthetic data / Offline planner';
@@ -1244,23 +1188,13 @@ const msText=ms=>ms>=10000?`${(ms/1000).toFixed(1)} s`:`${Math.max(1,Math.round(
 const ORIENT_TEXT='How Corrugator 1 is running this period, what its waste costs and where the money is, from synthetic records you can check.';   // the landing's first line (owner, issue #162)
 const IDLE_TEXT='Pick a question on the left or type one in the box below. Each answer lands as one card at the bottom of this thread, and every bold figure links to the query and row behind it; earlier answers move up.';
 function scopeWho(s){ return s.scope==='day'?'All shifts':`Shift ${s.shift}`; }
-function windowText(s){   // "Mon 14 Sep 2026"
- const d=utc(s.day); if(Number.isNaN(d.getTime()))return String(s.day);
- if(s.period==='day')return dayText(d);
- if(s.period==='week'){const [a,b]=weekOf(d);return `week of ${spanText(a,b)}`;}
- if(s.period==='month')return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
- return `4-4-5 period of ${dayText(d)}`;
-}
-function scopeLabel(s){ return `${scopeWho(s)} · ${windowText(s)}`; }   // "Shift 2 · Mon 14 Sep 2026"
+function windowText(s){ return Resolved.title(railCalendar(),s); }   // "Mon 14 Sep 2026", "week of Mon 14 – Fri 18 Sep 2026", "P2 FY27 · Mon 31 Aug – Fri 25 Sep 2026" (#87)
 // A question can name its own window or shift ("How did September go versus August?" with the rail on a day):
 // the card then says what the first windowed query actually ran over, in the tool's own words. The date on the
 // card is a number, so it comes from a tool result, not from the rail.
 function railRange(s){
  const d=utc(s.day); if(Number.isNaN(d.getTime()))return null;
- if(s.period==='day')return [s.day,s.day];
- if(s.period==='week'){const [a,b]=weekOf(d);return [iso(a),iso(b)];}
- if(s.period==='month')return [iso(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1))),iso(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)))];
- return null;
+ const range=Resolved.span(railCalendar(),d,s.period); return range?range.map(iso):null;   // a 4-4-5 period before the config has loaded: compared by its anchor
 }
 function answeredScope(s,result){
  const steps=(result.trace||[]).filter(e=>e.ok&&e.data), step=steps.find(e=>e.data.window&&e.data.window.label), out={who:null,window:null};
@@ -1350,7 +1284,7 @@ function renderEarlier(){
   const v=entryOf(rec);
   if(settled(rec)&&v.key!==bodyKey(rec))setBody(v,drawBody(rec),bodyKey(rec));
   v.line.className='card earlier'+(rec.state==='error'?' failed':'')+(v.body?' drawn':'');v.line.setAttribute('aria-label',`Earlier answer: ${rec.title}`);
-  v.title.textContent=rec.title;v.meta.textContent=`${entryWho(rec)} · ${rec.state==='pending'?'asking…':rec.state==='error'?'failed':rec.state==='stored'?'not reloaded: Open loads it':msText(rec.ms)}`;
+  v.title.textContent=rec.title;v.meta.textContent=`${entryLabel(rec)} · ${rec.state==='pending'?'asking…':rec.state==='error'?'failed':rec.state==='stored'?'not reloaded: Open loads it':msText(rec.ms)}`;   // its window too, so a card scrolled up from the past still says what it was about (#87)
   v.open.setAttribute('aria-label',`Open the answer to: ${rec.title}`);
   lines.push(v.line);
  }

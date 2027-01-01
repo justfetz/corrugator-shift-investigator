@@ -55,6 +55,7 @@ from . import examples
 from .docsite import load_site as load_docs
 from .evalboard import EvalBoard, evals_dir
 from .questionlog import LINES_PER_MIN, QuestionLog, check_comment, ids as log_ids, scope_of, valid_id
+from .periods import client_calendar as period_calendar
 from .record_store import default_store
 from . import targets
 from .urls import PATH as URL_PATH, canonical_url, machine_slug, page_url, redirect_for, resolve_url, scope_url
@@ -968,6 +969,8 @@ def make_server(port=8765, public=None, host=None, guards=None, store=None):
             if self.path == '/api/config':
                 return self._send(200, {'days': app.store.production_days, 'first_day': app.store.first_day,
                                        'last_day': app.store.last_day, 'production_calendar': 'Mon-Fri',
+                                       # the rail's resolved window (issue #87): the period rule's parameters, resolved in the browser
+                                       'calendar': period_calendar(),
                                        # where the page lands (issue #137): `/` redirects there; a page at any other address the controls cannot read opens on it
                                        'landing': {'day': app.landing[0], 'shift': app.landing[1], 'url': app.landing_url},
                                        'dataset_hash': app.store.content_hash, 'machine': machine_slug(app.store.machine_id),
@@ -1008,6 +1011,7 @@ def make_server(port=8765, public=None, host=None, guards=None, store=None):
             files = {'/app.js': ('app.js', 'text/javascript; charset=utf-8'), '/theme.js': ('theme.js', 'text/javascript; charset=utf-8'),
                      '/trail.js': ('trail.js', 'text/javascript; charset=utf-8'), '/evals.js': ('evals.js', 'text/javascript; charset=utf-8'),
                      '/money.js': ('money.js', 'text/javascript; charset=utf-8'), '/data.js': ('data.js', 'text/javascript; charset=utf-8'),
+                     '/resolved.js': ('resolved.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8')}
             path = self.path
             if app.evals is not None and path.split('?', 1)[0] == '/evals':   # /evals?case=<id> opens that case: the URL is the state

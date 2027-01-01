@@ -156,10 +156,14 @@ def test_landing_on_shift_1_does_not_change_what_a_number_question_answers():
             assert f'/{day}/shift/1?' in resolved(question, day, 1) and f'/{day}/shift/2?' in resolved(question, day, 2), question
 
 
-def test_the_day_label_names_4_4_5_periods_on_the_store_calendar():
-    """The day field's label under 4-4-5 ("4-4-5 period 2") is counted from the anchor and quarter shape the period tools
-    use (record_store.fiscal_period); tests/test_ui.cjs checks the labels at docs/METRICS.md's period boundaries."""
-    script = (ROOT / 'src/investigator/web/app.js').read_text()
-    match = re.search(r"const FISCAL_START='(\d{4}-\d{2}-\d{2})', FISCAL_WEEKS=\[(\d+),(\d+),(\d+)\];", script)
-    assert match, 'app.js names its 4-4-5 anchor and quarter shape once'
-    assert match.group(1) == FISCAL_START.isoformat() and tuple(int(w) for w in match.groups()[1:]) == FISCAL_WEEKS
+def test_the_rail_names_4_4_5_periods_on_the_store_calendar():
+    """The rail's 4-4-5 period ("P2 FY27", issue #87) is counted from the anchor and quarter shape the period tools use
+    (record_store.fiscal_period), which /api/config hands to web/resolved.js: no web script names the anchor of its own.
+    tests/test_resolved.py holds the client to the server's periods; tests/test_ui.cjs checks the names at docs/METRICS.md's
+    period boundaries."""
+    from investigator.periods import client_calendar
+    calendar = client_calendar()
+    assert calendar['fiscal_start'] == FISCAL_START.isoformat() and tuple(calendar['fiscal_weeks']) == FISCAL_WEEKS
+    for name in ('app.js', 'resolved.js'):
+        script = (ROOT / 'src/investigator/web' / name).read_text()
+        assert FISCAL_START.isoformat() not in script and 'FISCAL_START=' not in script, name

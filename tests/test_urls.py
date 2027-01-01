@@ -7,6 +7,8 @@ from datetime import date
 import http.client
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from threading import Thread
 import pytest
@@ -506,3 +508,39 @@ def test_follow_up_context_rides_in_the_url():
     assert [h['question'] for h in resolved['history']] == chain[-4:]
     report = resolve_url('/corr/1/week/2026-09-14?measure=kpis&after=/corr/1/week/2026-09-14?measure=report', store)
     assert report['history'] == [] and report['after'] == ['/corr/1/week/2026-09-14?measure=report']   # a report is not a question
+
+
+STEP = ("const R=require(process.argv[1]),[config,calls]=JSON.parse(require('fs').readFileSync(0,'utf8')),cal=R.calendar(config);"
+        "process.stdout.write(JSON.stringify(calls.map(c=>R.step(cal,...c))))")
+PRIME = {'day': 'How did this shift go compared with the previous one?', 'week': 'How did this week go versus the previous one?',
+         'month': 'Compare this month to last', 'accounting': 'Compare this period to the previous period'}   # web/app.js primeQuestion
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='node is not installed')
+def test_a_stepper_step_lands_on_the_canonical_address_of_its_new_anchor(served):
+    """Issue #87: the rail's ‹ › move the anchor by the selected period (web/resolved.js `step`, with the /api/config the
+    server sends). The page then pushes the scope address of the new anchor (web/app.js scopeUrl, urls.scope_url), a
+    question asked there goes to /q, which redirects to urls.canonical_url of its request in the new anchor's context, and
+    that address resolves back to the new anchor and period: the URL is the state after a step as before it."""
+    store = default_store()
+    status, _, body = get(served, '/api/config')
+    assert status == 200
+    config = json.loads(body)
+    calls = [[day, control, direction] for control in PRIME for day in ('2026-08-26', '2026-05-13') for direction in (-1, 1)]
+    run = subprocess.run([shutil.which('node'), '-e', STEP, str(ROOT / 'src' / 'investigator' / 'web' / 'resolved.js')],
+                         input=json.dumps([config, calls]), capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    grains = {'day': 'day', 'week': 'week', 'month': 'month', 'accounting': 'period'}
+    for (day, control, direction), new in zip(calls, json.loads(run.stdout)):
+        assert new in store.production_days and (new > day if direction > 0 else new < day), (day, control, direction, new)
+        assert scope_url(new, control, 'shift', 2) == f'/corr/1/{grains[control]}/{new}/shift/2'   # the address the page pushes
+        tool = 'fiscal' if control == 'accounting' else control
+        context = Context(new, 2, period=tool)
+        context.scope = 'shift'
+        request, turn = route(PRIME[control], context, store.production_days)
+        want = canonical_url(request, turn, False, store.machine_id)
+        status, headers, _ = get(served, question_url(new, 2, 'shift', control, question=PRIME[control]))
+        assert status == 302 and headers['Location'] == want, (day, control, direction, headers.get('Location'), want)
+        resolved = resolve_url(want, store)
+        assert (resolved['day'], resolved['control_period']) == (new, control) and page_url(resolved) == want
+        assert want.startswith(f'/corr/1/{grains[control]}/{new}'), want
