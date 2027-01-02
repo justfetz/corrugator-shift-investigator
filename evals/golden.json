@@ -31339,6 +31339,250 @@
    "expect": {
     "raises": "^'this week' and 'vs last month' are windows of different lengths: ask one window, or one window against the one just before it, as in 'where is the money this week compared with last week'\\.$"
    }
+  },
+  {
+   "id": "money-against-the-downtime-band-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against the downtime band this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-against-our-downtime-band-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against our 2.5% downtime band this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   },
+   "known_defect": "The runner's unit check (evals/run.py asked_unit_failures) reads the band's '2.5%' as a percent asked for and fails a headline that leads with dollars; main answers this question with the same card (/corr/1/week/2026-09-14?measure=money, $15,191 above standard) and fails the same check. A defect of the check, not of the answer: the URL and the headline are main's."
+  },
+  {
+   "id": "money-against-the-owners-bands-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against the owner's bands this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-relative-to-normal-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us relative to normal this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-against-goal-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us against goal this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-compared-to-expected-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us compared to expected this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-week-prior-is-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where's the money this week compared with the week prior",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198 (fix 1): 'the week prior' is the previous week, read as a previous window as 'the week before' is, so it gets the previous-window card (scope item 2). 1dea9c7 refused it; main answered the week's levers with no previous week anywhere.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-week-before-last-is-not-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the week before last",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198: 'the week before last' is two weeks back, not the previous window, so it is not read as one: the question takes main's path (the week's levers, as main answers it), never this week against last week called the week before last.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-same-week-last-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the same week last year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-against-last-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week against last year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-2025-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with 2025",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'2025' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-the-last-4-weeks-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the last 4 weeks",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last 4 weeks' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-relative-to-the-trailing-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week relative to the trailing year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'trailing year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-the-average-week-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the average week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'average' asks for a statistic the semantic model does not define"
+   }
+  },
+  {
+   "id": "money-vs-the-other-shifts-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "where is the money this week compared with the other shifts",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'other shifts' names a shift the router does not read"
+   }
+  },
+  {
+   "id": "money-ytd-vs-last-year-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us the most year to date compared with last year",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198 (fix 2) and scope item 3: the money levers asked over the year to date are refused by name, the year to date not yet priced, whatever else the question holds. Main gave \"'last year' is not a window...\"; 1dea9c7 the generic money refusal.",
+   "expect": {
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
+   }
   }
  ]
 }

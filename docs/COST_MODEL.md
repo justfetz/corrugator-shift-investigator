@@ -208,12 +208,15 @@ the one asked, of its own grain ("compared with last week", "vs last month", "ag
 issue #94): the levers' card in the window asked, the previous window beside every lever. The window asked is read apart from the
 comparison: "this week compared with last month" is refused naming both windows, with the money question that answers, and a named
 month or period beside it stays refused. Another comparison in dollars ("vs shift 1", "September versus August in dollars") is still
-refused. Only a question the levers answer reads "compared", "against" or "relative to" as a comparison: the waste breakdown, the
-Pareto, the overview of a why, the semantic model's priced lines and the ownership lens read main's four words ("compare",
-"comparison", "versus", "vs") and keep main's answers, whose cards carry the previous window already ("what does trim cost this week
-compared with last week" is the semantic model's side trim against the week before; "vs last week" asked of the ownership lens is
-refused). "Than" is never read as a comparison of windows: a threshold ("costing us more than $500") keeps the semantic model's
-refusal that says why. The money levers over the
+refused. The wider comparison words ("compared", "comparing", "against", "relative to", "week over week") may only add the
+previous-window card: whether a money question is refused is main's test alone (its four words, "compare", "comparison", "versus",
+"vs"), and the one thing that lifts it is a positive read of the comparison's base as the window just before the asked one, of its
+grain ("last week", "the previous month", "the week before", "the week prior", never "the week before last"). Any other base ("against
+the downtime band", "relative to normal", "the same week last year", "the last 4 weeks", "the other shifts") takes main's path
+unchanged, with main's answer or main's refusal reason. So the waste breakdown, the Pareto, the overview of a why, the semantic
+model's priced lines and the ownership lens keep main's answers, whose cards carry the previous window already ("what does trim cost
+this week compared with last week" is the semantic model's side trim against the week before). "Than" is never read as a comparison
+of windows: a threshold ("costing us more than $500") keeps the semantic model's refusal that says why. The money levers over the
 year to date ("top 5 opportunities year to date", "where is the money this year", "top 3 opportunities ytd") are refused by name:
 the year to date is not priced yet (PR 2 of #94, with #103 and #106), and the refusal offers money questions that answer, this week
 and the 4-4-5 period to date, never stop counts.

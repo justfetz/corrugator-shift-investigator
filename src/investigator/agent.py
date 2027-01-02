@@ -321,17 +321,19 @@ MONEY_ONLY = ("Dollars come with where the money went this shift, the levers in 
 # overview of a why, the semantic model's priced lines, the ownership lens) reads only these, as on main, whose own answers carry
 # the previous window (the coordinator's fix round 1 on PR #198, fix 1)
 MAIN_COMPARED = r"\b(compare|comparison|versus|vs)\b"
-# A comparison in a question the levers' card answers (issue #94): main's four words, "week over week", or "compared", "comparing",
-# "against" or "relative to" before anything but a standard: "compared to standard" and "against target" are the levers' own basis,
-# not a second window, and main answered them with the levers. "Than" is not read here: a threshold or a value compared ("costing
-# us more than $500", "trim more than shear") keeps the semantic model's refusal that says why (fix round 1 on PR #198, fix 2).
+# The comparison words a question the levers answer may hold beside main's four (issue #94): "week over week", "compared", "comparing",
+# "against" or "relative to" before anything but a standard. They never refuse anything (fix round 2 on PR #198): they only find the
+# previous window of another grain (money_window_pair) and, in money_previous_grain, a second comparison beside the previous window's.
+# "Than" is not read here: a threshold or a value compared ("costing us more than $500", "trim more than shear") keeps the semantic
+# model's refusal that says why (fix round 1 on PR #198, fix 2).
 MONEY_COMPARED = (MAIN_COMPARED + r"|\b(week|month|period)[- ]over[- ](week|month|period)\b"
                   r"|\b(compare[ds]|comparing|against|relative to)\b"
                   r"(?!(\s+(to|with|against))?\s+(the\s+|its\s+|their\s+|our\s+)?(standards?|targets?|bands?|plan|budget)\b)")
 # "compared with last week", "vs the previous month", "against the period before", "than the prior period": the window before the
 # asked one, by its grain (record_store.previous_window); "month over month" the same
+# ("the week prior", "the month before", never "the week before last", two weeks back: fix round 2 on PR #198)
 VS_PREVIOUS = (r"\b(?:{words})\s+(?:the\s+)?(?:(?:last|previous|prior|preceding)\s+(?:(?:accounting|fiscal|4-4-5)\s+)?(week|month|period)"
-               r"|(week|month|period)\s+before)\b")
+               r"|(week|month|period)\s+(?:before|prior)(?!\s+(?:last|that|this)\b))\b")
 VS_WORDS = r"(?:compared?|comparing)\s+(?:with|to|against)|versus|vs\.?|against|than|relative\s+to"
 OVER_ITSELF = r"\b(week|month|period)[- ]over[- ]\1\b"
 # The money levers year to date (issue #94, PR 1): the opportunities are not priced over the year to date yet (PR 2 of #94, with
@@ -2085,11 +2087,16 @@ def parse_period_request(lower, current, shifts, named_day=None, asked=None):
     # A question the levers do not answer keeps main's routing (fix round 1 on PR #198, fix 1): its comparison words are main's. So
     # does the ownership lens, whose lines carry no previous window: "what does trim cost this week compared with last week" is the
     # semantic model's priced trim against the week before, as on main.
+    # The rule (fix round 2 on PR #198): the wider comparison words may only add the previous-window card. Whether a comparison is
+    # refused is main's test alone (MAIN_COMPARED, main's four words), and the one thing that lifts it is a positive read of the base as
+    # the previous window of the asked grain (money_previous_grain, VS_PREVIOUS); any other base ("against the downtime band", "the same
+    # week last year", "the other shifts") takes main's path unchanged, with main's answer or main's refusal reason.
     levers_asked = money and not (speedvar or ((pareto or waste or why) and not lens)) and lens != 'ownership'
     grain = period or getattr(current, 'period', 'day')
     against_previous = levers_asked and grain in ('week', 'month', 'fiscal') and money_previous_grain(lower) == grain
-    compared = re.search(MONEY_COMPARED if levers_asked else MAIN_COMPARED, lower)
-    pair = money_window_pair(lower) if levers_asked and compared and not against_previous else None
+    compared = re.search(MAIN_COMPARED, lower)
+    # ... and the Codex finding's pair: a positive read of the previous window of another grain than the one asked, which main refuses too
+    pair = money_window_pair(lower) if levers_asked and re.search(MONEY_COMPARED, lower) and not against_previous else None
     if pair:   # "this week vs last month": two windows of different lengths, refused naming both (the Codex finding on PR #198)
         raise Standing(MONEY_PAIR_TEXT.format(asked=pair[0], words=pair[1], before=BEFORE_WORDS[pair[2]]))
     if money and not speedvar and (trend or baseline or rollstock or overrun or (grade and not why) or profile or this_shift or volume_ask
@@ -2628,6 +2635,9 @@ def parse_request(text, current, store=None):
     # there yet (issue #94, PR 1), refused by name with money questions that answer, never the stop counts a reading offers
     money_ytd = isinstance(text, str) and not losses_ytd and MONEY.search(correct_typos(text.lower())) \
         and re.search(semantic_parse.ytd_pattern(), read_shorthand(correct_typos(text.lower())))
+    # ... and the levers themselves (no measure named, "what's costing us the most year to date compared with last year"): refused by
+    # name whatever else the question holds (fix round 2 on PR #198, fix 2); a priced line named keeps its own answer or reason
+    levers_ytd = money_ytd and not re.search(SUBJECT_WORDS, correct_typos(text.lower()))
     if isinstance(text, str) and text.strip() and len(text) <= 2000:
         try:
             semantic_request = semantic_parse.route(text, current, store, request, refused)
@@ -2636,7 +2646,7 @@ def parse_request(text, current, store=None):
                 # the losses ranked over the year to date, read as no measure: refused naming the losses and the window, with two questions
                 # that answer, never "names no measure" (issue #166, row 114); "downtime losses ytd" names its measure and keeps the reading's
                 raise ValueError(LOSSES_YTD_TEXT) from None
-            if money_ytd and str(exc).startswith('The question names no measure'):
+            if money_ytd and (str(exc).startswith('The question names no measure') or levers_ytd):
                 raise ValueError(MONEY_YTD_TEXT) from None
             raise
         if semantic_request is not None:
@@ -2654,7 +2664,7 @@ def parse_request(text, current, store=None):
         elif refused is None and since:   # answered over another window otherwise: refused by name (issue #166)
             refused = ValueError(SINCE_EVENT_TEXT.format(words=since[1], plain=since_offer(text, since[1])))
     if refused is not None:
-        raise refused
+        raise ValueError(MONEY_YTD_TEXT) if levers_ytd else refused
     request['asked'] = asked_for(text)
     return request
 
