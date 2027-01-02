@@ -205,9 +205,15 @@ us output", and a rate of a money word, "contribution per MSF", are money questi
 over/under-run, stops-per-day, summary, matrix, notes or ranking asked "in dollars" is refused with what
 to ask instead, not answered as the levers alone. The one comparison a money question is answered with is the window before
 the one asked, of its own grain ("compared with last week", "vs last month", "against the previous period", "month over month",
-issue #94): the levers' card in the window asked, the previous window beside every lever. Another comparison in dollars ("this
-week compared with last month", "vs shift 1", "September versus August in dollars") is still refused, and so is one asked of the
-ownership lens ("what does trim cost this week vs last week"), whose lines carry no previous window yet. The money levers over the
+issue #94): the levers' card in the window asked, the previous window beside every lever. The window asked is read apart from the
+comparison: "this week compared with last month" is refused naming both windows, with the money question that answers, and a named
+month or period beside it stays refused. Another comparison in dollars ("vs shift 1", "September versus August in dollars") is still
+refused. Only a question the levers answer reads "compared", "against" or "relative to" as a comparison: the waste breakdown, the
+Pareto, the overview of a why, the semantic model's priced lines and the ownership lens read main's four words ("compare",
+"comparison", "versus", "vs") and keep main's answers, whose cards carry the previous window already ("what does trim cost this week
+compared with last week" is the semantic model's side trim against the week before; "vs last week" asked of the ownership lens is
+refused). "Than" is never read as a comparison of windows: a threshold ("costing us more than $500") keeps the semantic model's
+refusal that says why. The money levers over the
 year to date ("top 5 opportunities year to date", "where is the money this year", "top 3 opportunities ytd") are refused by name:
 the year to date is not priced yet (PR 2 of #94, with #103 and #106), and the refusal offers money questions that answer, this week
 and the 4-4-5 period to date, never stop counts.

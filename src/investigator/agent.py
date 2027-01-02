@@ -352,7 +352,36 @@ def money_previous_grain(lower):
     rest = re.sub(r"\bcompar(e|es|ing)\b", ' ', re.sub(OVER_ITSELF, ' ', re.sub(pattern, ' ', lower)))
     if len(set(grains)) != 1 or re.search(MONEY_COMPARED, rest):
         return None
-    return 'fiscal' if grains[0] == 'period' else grains[0]
+    grain = 'fiscal' if grains[0] == 'period' else grains[0]
+    # The window asked is read apart from the comparison (the Codex connector's finding on PR #198): the rest of the question names no
+    # window, or one of the same grain ("this week compared with last week"); "this week vs last month" would otherwise take the
+    # comparison's month as the window, and a named month, period or date beside it is a window the money route does not read.
+    if re.search(r"\b(" + "|".join(MONTH_NAMES) + r")\b|\bp(1[0-3]|[1-9])\b|\b\d{4}-\d{2}-\d{2}\b|\b(yesterday|today|year|ytd|quarter)\b", rest):
+        return None
+    said = {'fiscal' if w in ('period', 'fiscal', 'accounting', '4-4-5', '445') else w
+            for w in re.findall(r"\b(week|month|period|fiscal|accounting|4-4-5|445)s?\b", rest)}
+    return grain if said <= {grain} else None
+
+
+# one window held against the previous window of another grain ("this week vs last month"): refused by the router naming both, with
+# the money question that answers, never a stop count; a Standing refusal, so no reading of the other words answers it instead
+MONEY_PAIR_TEXT = ("'{asked}' and '{words}' are windows of different lengths: ask one window, or one window against the one just "
+                   "before it, as in 'where is the money {asked} compared with {before}'.")
+BEFORE_WORDS = {'week': 'last week', 'month': 'last month', 'fiscal': 'the previous period'}
+
+
+def money_window_pair(lower):
+    """("this week", "vs last month", "week") when a money question holds a window it names with "this" against the previous window of
+    another grain (the Codex connector's finding on PR #198), else None."""
+    words = VS_WORDS + (r"|to|with" if re.search(r"\bcompar(e|es|ing)\b", lower) else '')
+    pattern = VS_PREVIOUS.format(words=words)
+    found = re.search(pattern, lower)
+    asked = re.search(r"\b(this|current)\s+(week|month|period)\b", re.sub(pattern, ' ', lower))
+    if not found or not asked:
+        return None
+    grain = {'period': 'fiscal'}.get(found[1] or found[2], found[1] or found[2])
+    asked_grain = {'period': 'fiscal'}.get(asked[2], asked[2])
+    return (asked[0], found[0], asked_grain) if asked_grain != grain else None
 
 
 # Words that keep a money question about waste on the dry-end reject breakdown (the rejects, priced).
@@ -2060,6 +2089,9 @@ def parse_period_request(lower, current, shifts, named_day=None, asked=None):
     grain = period or getattr(current, 'period', 'day')
     against_previous = levers_asked and grain in ('week', 'month', 'fiscal') and money_previous_grain(lower) == grain
     compared = re.search(MONEY_COMPARED if levers_asked else MAIN_COMPARED, lower)
+    pair = money_window_pair(lower) if levers_asked and compared and not against_previous else None
+    if pair:   # "this week vs last month": two windows of different lengths, refused naming both (the Codex finding on PR #198)
+        raise Standing(MONEY_PAIR_TEXT.format(asked=pair[0], words=pair[1], before=BEFORE_WORDS[pair[2]]))
     if money and not speedvar and (trend or baseline or rollstock or overrun or (grade and not why) or profile or this_shift or volume_ask
                                    or len(set(months)) >= 2 or (compared and not against_previous)):
         raise ValueError(MONEY_ONLY)   # never answer a different question: the comparison, trend or volume would be dropped

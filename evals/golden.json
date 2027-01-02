@@ -31313,6 +31313,32 @@
      "^Side trim, priced this week: \\*\\*\\$[0-9,]+\\*\\* · the week before: \\$[0-9,]+"
     ]
    }
+  },
+  {
+   "id": "money-named-month-vs-last-month-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money in september vs last month",
+   "note": "Issue #94, PR 1, the Codex connector's finding on 82018a9 (PR #198): the router took the window's grain from the comparison's own words, so a window named beside it was not checked, and a named month against last month was answered as the month of the selected day against the month before, whatever month was named. The previous window is beside the levers only when the question names no other window, or names one of the same grain with 'this'; a named month stays refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-this-week-vs-last-month-refused-by-the-router",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last month",
+   "note": "Issue #94, PR 1, the Codex connector's finding on 82018a9 (PR #198): the router took the window's grain from the whole question, so the comparison's 'month' made the window September against August, and only the semantic model's reading refused it, with a stop count as its suggestion ('Did you mean stops this week?'). The router reads the window asked apart from the comparison and refuses the pair itself, naming both windows, with the money question that answers. Main refused it with the generic money refusal.",
+   "expect": {
+    "raises": "^'this week' and 'vs last month' are windows of different lengths: ask one window, or one window against the one just before it, as in 'where is the money this week compared with last week'\\.$"
+   }
   }
  ]
 }

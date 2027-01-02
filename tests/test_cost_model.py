@@ -2,6 +2,7 @@
 import pytest
 
 from investigator import cost_model
+from investigator import agent
 from investigator.agent import Agent, Context, parse_request
 from investigator.narrative import evidence_packet
 from investigator.openai_provider import DOLLAR_FIELDS, compact_result
@@ -188,6 +189,16 @@ def test_money_never_answers_a_different_question(question):
     money-this-week-vs-last-month-refused)."""
     with pytest.raises(ValueError, match='not available yet'):
         parse_request(question, Context(DAY, 2, scope='shift'))
+
+
+@pytest.mark.parametrize('question', ['where is the money this week vs last month', 'top 5 opportunities this month compared with last week',
+                                      'where is the money in september vs last month', 'what is costing us in P2 vs the previous period'])
+def test_the_router_never_holds_a_window_against_the_previous_one_of_another_grain(question):
+    """The Codex connector's finding on PR #198: the window asked is read apart from the comparison, so "this week vs last month" (the
+    comparison's month would have made the window September against August) and a named month or period beside the previous window
+    are refused by the router, never answered as another pair of windows."""
+    with pytest.raises(ValueError):
+        agent._parse_request(question, Context(DAY, 2, scope='shift', period='week'))
 
 
 @pytest.mark.parametrize('question, period', [
