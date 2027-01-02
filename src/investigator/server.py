@@ -444,7 +444,7 @@ class Workbench:
             context.history = resolved['history']
             analysis = self._read_dataset(resolved['day'], resolved['corrupt'])
             result = Agent(analysis, max_turns=self.guards.max_turns).ask(resolved['text'], context, request=resolved['request'])
-            datapages.attach_sources(result, resolved['corrupt'])   # each step names the rows it read: the receipts' links (#142)
+            datapages.attach_sources(result, resolved['corrupt'], self.store)   # each step names the rows it read and how many (#142, #95)
         result['url'] = page_url(resolved)
         result['report_markdown'] = self._markdown(result)
         return result, resolved['format']
@@ -568,7 +568,7 @@ class Workbench:
         result = Agent(self._dataset((run.production_day, job['corrupt'])), max_turns=self.guards.max_turns).ask(job['question'], run, request=request)
         self._settle(context, run)
         result['url'] = canonical_url(request, run, job['corrupt'], self.store.machine_id)   # the question's own address
-        datapages.attach_sources(result, job['corrupt'])   # each step names the rows it read: the receipts' links (#142)
+        datapages.attach_sources(result, job['corrupt'], self.store)   # each step names the rows it read and how many (#142, #95)
         return self._retain(result, job['session_id'], job['session_reset'])
 
     def make_planner(self, mode, key, budget, cancelled=None):
@@ -602,7 +602,7 @@ class Workbench:
             planner.close()
             with self.lock:
                 self.pins[key] -= 1
-        datapages.attach_sources(result, job['corrupt'])
+        datapages.attach_sources(result, job['corrupt'], self.store)
         with self.lock:
             self._settle(context, run)
             return self._retain(result, job['session_id'], job['session_reset'])

@@ -518,6 +518,10 @@ footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--rule);font-fa
 .rows-link{font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-left:6px;text-decoration:none;white-space:nowrap}
 .rows-link::after{content:'rows \2197'}
 .rows-link:hover{color:var(--accent);text-decoration:underline}
+/* Issue #95: a tile, a table row and a chart's bar open the rows behind their own figure. */
+.tile .rows-link,.metric .rows-link{margin-left:0;align-self:flex-start}
+td.rows-cell{white-space:nowrap}td.rows-cell .rows-link{margin-left:0}
+a.bar-link{cursor:pointer}a.bar-link:hover .bar,a.bar-link:focus .bar{opacity:.75}a.bar-link:hover .val{text-decoration:underline}
 .data-page .card+.card{margin-top:14px}
 .data-page h2{font-size:16px;margin:0 0 8px}
 .data-page .table-scroll{max-height:620px}
