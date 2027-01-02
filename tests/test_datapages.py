@@ -334,7 +334,7 @@ def kpi_from_records(metric, table, rows, shift_rows):
     total = lambda column: sum(r[column] or 0 for r in rows)
     minutes = sum(r['scheduled_seconds'] for r in shift_rows) / 60
     net = sum(r['gross_sqft'] - r['trim_sqft'] - r['shear_sqft'] for r in shift_rows)
-    if not rows:
+    if not rows and table in ('setups', 'shifts'):   # no setup or shift record: the tool has no figure
         return None
     if table == 'setups':
         feet, gross, wet = total('lineal_ft'), total('gross_sqft'), len({r['wet_end_id'] for r in rows})
@@ -355,7 +355,12 @@ def kpi_from_records(metric, table, rows, shift_rows):
         figures = {f'{family}_pct': (lambda: total('sqft') / net * 100) for family in ('bond', 'warp', 'misalignment', 'moisture', 'other')}
     else:
         figures = {}
-    return figures[metric]() if metric in figures else None
+    if metric not in figures:
+        return None
+    try:   # no stops of a kind: its percent is 0, minutes per stop has none
+        return figures[metric]()
+    except ZeroDivisionError:
+        return None
 
 
 # The places record_store._kpis rounds a tile to when it is not a percent (4) or a count (exact).
@@ -1667,6 +1672,105 @@ def test_every_bar_and_table_row_opens_the_rows_of_its_figure(store, source_answ
     grade = source_answers['grade']['tables'][0]
     bc = next(i for i, r in enumerate(grade['rows']) if r['grade'] == '275-BC')
     assert grade['receipts'][bc] == '/data/setups?from=2026-09-01&to=2026-09-30&quality_id=275-BC'
+
+
+PREVIOUS_BARS = {   # the cards of the #200 review whose previous bar opened the current window's rows
+    'setups': '/corr/1/day/2026-09-14/shift/2?measure=quantity&metric=setups',
+    'kpis_week': '/corr/1/week/2026-09-14?measure=kpis',
+    'pareto': '/corr/1/month/2026-09-14?measure=pareto',
+    'grade': '/corr/1/month/2026-09-14?measure=grade',
+    'waste': '/corr/1/month/2026-09-14?measure=waste',
+}
+
+
+def test_a_previous_bar_opens_its_own_windows_rows(store):
+    """Issue #95, the #200 review (Codex on app.js:525): a bar drawn for the window a row is compared with opens that
+    window's records, and they recompute the previous figure the bar draws: the setups card's 49 setups of 11 Sep shift 2,
+    the week's previous 37,180.4 MSF, August's 105.88 min of knife / slitter jams, 275-BC's previous MSF, the waste
+    subchart's previous side trim and shear. A table row showing those columns opens the same rows."""
+    app, checked = Workbench(store=store), 0
+    try:
+        answers = {name: app.answer_url(url)[0] for name, url in PREVIOUS_BARS.items()}
+    finally:
+        app.close()
+    for name, result in answers.items():
+        chart = next(c for c in result['charts'] if c.get('y2'))
+        entry = next(e for e in result['trace'] if e.get('result_id') == chart['source_result_id'])
+        before, now = chart['previous_receipts'], chart['receipts']
+        assert len(before) == len(chart['rows']) and all(b != n for b, n in zip(before, now)), name   # never the current window
+        prior = dp.resolve(store, next(a['url'] for a in entry['source']['also'] if a['label'] == 'previous window'), limit=500_000)
+        for table in result['tables']:
+            if table['source_result_id'] == entry['result_id']:
+                assert table['previous_receipts'] == before, name
+        for row, url in zip(chart['rows'], before):
+            rows, table = dp.resolve(store, url, limit=500_000), url.split('?')[0].removeprefix('/data/')
+            if entry['tool'] == 'get_period_kpis':
+                if row['metric'] == 'unexplained_pct':
+                    continue
+                want = kpi_from_records(row['metric'], table, rows, prior)
+            elif entry['tool'] == 'get_downtime_pareto':
+                want = bar_figure('minutes', rows)
+            elif entry['tool'] == 'get_grade_totals':
+                want = bar_figure('volume_msf', rows)
+            elif row['category'] in ('trim', 'shear'):   # a waste line's previous % of gross, from the setups of that window
+                want = sum(r[f'{row["category"]}_sqft'] for r in rows) / sum(r['gross_sqft'] for r in rows) * 100
+            else:
+                continue
+            assert _near(want, row[chart['y2']]), (name, row.get('metric') or row.get(chart['x']), url, want, row[chart['y2']])
+            checked += 1
+    assert checked >= 60
+    setups = answers['setups']['charts'][0]
+    i = next(i for i, r in enumerate(setups['rows']) if r['metric'] == 'setups')
+    assert setups['rows'][i]['previous'] == 49 and setups['previous_receipts'][i] == '/data/setups?day=2026-09-11&shift=2'
+    assert len(dp.resolve(store, setups['previous_receipts'][i])) == 49
+    pareto = answers['pareto']['charts'][0]
+    knife = next(i for i, r in enumerate(pareto['rows']) if r['category'] == 'Knife / slitter jam')
+    assert pareto['previous_receipts'][knife] == '/data/stops?from=2026-08-01&to=2026-08-31&reason=Knife%20%2F%20slitter%20jam'
+    assert round(bar_figure('minutes', dp.resolve(store, pareto['previous_receipts'][knife])), 2) == pareto['rows'][knife]['previous_minutes'] == 105.88
+
+
+def test_a_failed_count_leaves_the_answer_whole(store, monkeypatch):
+    """The #200 review: a count is a decoration of the query box. One that fails (the store's time cap, a lock wait) gives
+    `count: None` and the answer main gave; the link still opens its rows."""
+    app = Workbench(store=store)
+    try:
+        whole, _ = app.answer_url(SOURCE_RECORDS['why_slow'])
+
+        def broken(*_):
+            raise ValueError('Query exceeded two-second limit')
+        monkeypatch.setattr(dp, 'count', broken)
+        result, _ = app.answer_url(SOURCE_RECORDS['why_slow'])
+    finally:
+        app.close()
+    assert result['sections'] == whole['sections'] and result['receipts'] == whole['receipts']
+    declared = [d for e in result['trace'] if e.get('source') for d in [e['source'], *e['source'].get('also', [])]]
+    assert declared and all(d['count'] is None and d['url'].startswith('/data/') for d in declared)
+
+
+def test_the_count_cache_is_safe_across_threads(store, monkeypatch):
+    """The #200 review: the server counts on several threads; a cache cleared by one never makes another's count fail."""
+    import threading
+    urls = [dp.table_url('stops', {'day': f'2026-09-{d:02d}', 'shift': s}) for d in (14, 15, 16, 17, 18) for s in (1, 2, 3)]
+    want = {u: len(dp.resolve(store, u)) for u in urls}
+    monkeypatch.setattr(dp, 'COUNT_CACHE', 3)   # clear often
+    dp._COUNTS.clear()
+    errors, wrong = [], []
+
+    def work(offset):
+        for k in range(60):
+            url = urls[(offset + k) % len(urls)]
+            try:
+                if dp.count(store, url) != want[url]:
+                    wrong.append(url)
+            except Exception as exc:   # noqa: BLE001 - the test counts every kind
+                errors.append(repr(exc))
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    dp._COUNTS.clear()
+    assert not errors and not wrong, (errors[:3], wrong[:3])
 
 
 if __name__ == '__main__' and sys.argv[1:2] == ['golden-receipts']:   # the golden sweep's own process (its test, above)

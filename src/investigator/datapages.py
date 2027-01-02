@@ -23,6 +23,7 @@ import io
 import json
 import math
 import re
+import threading
 import time
 from urllib.parse import parse_qsl, quote
 
@@ -986,10 +987,10 @@ def _semantic_source(entry, production_day):
     filters = {f['dimension']: f['value'] for f in data.get('filters') or []}
     group_by = data.get('group_by') or []
 
-    def link(name, dims):
+    def link(name, dims, over=scope):
         measure = mdl.measures[name]
         try:
-            return _semantic_url(mdl, measure['entity'], {**filters, **dims}, measure, scope)
+            return _semantic_url(mdl, measure['entity'], {**filters, **dims}, measure, over)
         except (_Unlinkable, ValueError, TypeError, KeyError):
             return None, None, None
     table, whole, url = link(reads, {})
@@ -1008,6 +1009,8 @@ def _semantic_source(entry, production_day):
     if isinstance(previous, dict) and previous.get('start') and previous.get('coverage') != 'unavailable':
         before = {**{k: v for k, v in whole.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
         out.setdefault('also', []).append({'label': 'previous window', 'table': table, 'filter': before, 'url': table_url(table, before)})
+        prior = {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
+        out['previous_rows'] = {'row': [link(reads, {d: r.get(d) for d in group_by}, prior)[2] for r in data.get('rows') or []]}   # #95
     return out
 
 
@@ -1076,6 +1079,20 @@ def source(entry, production_day, corrupt=False):
         before = _merge(table, {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')},
                                 **_span(previous['start'], previous['end'])}, {}, corrupt)
         also.append({'label': 'previous window', 'table': table, 'filter': before, 'url': table_url(table, before)})
+        # each row's own rows over that window (issue #95): the previous bar beside a row opens the records of its own
+        # figure. A speed variance's rows are differences of the two windows, read from one span that holds both; a row
+        # that names its own days (a trend week, a stops profile's day) has no previous window of its own.
+        row_fn = parts.get('row')
+        if row_fn and entry['tool'] != 'get_speed_variance' and isinstance(entry['data'].get('rows'), list):
+            prior = {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
+            urls = []
+            for row in entry['data']['rows']:
+                try:
+                    row_table, extra = row_fn(row, entry)
+                    urls.append(None if {'day', 'from', 'to'} & set(extra) else table_url(row_table, _merge(row_table, prior, extra, corrupt)))
+                except (ValueError, TypeError, AttributeError):
+                    urls.append(None)
+            out['previous_rows'] = {'row': urls}
     # A speed against each grade's baseline also read the trailing year the baselines come from (its sustained speed,
     # targets.json) and, against the baseline, the usual grade mix of that year (#151 review).
     since, through = entry['data'].get('baseline_since'), entry['data'].get('baseline_through')
@@ -1111,17 +1128,32 @@ def attach_sources(result, corrupt=False, store=None):
         result['receipts'] = receipts(result, corrupt)
     for drawn in [*(result.get('charts') or []), *(result.get('tables') or [])]:
         if isinstance(drawn, dict):
-            urls = row_receipts(drawn, by_id.get(drawn.get('source_result_id')))
+            entry = by_id.get(drawn.get('source_result_id'))
+            urls = row_receipts(drawn, entry)
             if urls is not None:
                 drawn['receipts'] = urls
+            before = previous_receipts(drawn, entry)
+            if before is not None:
+                drawn['previous_receipts'] = before
     if store is not None:   # the query box's counts; a receipt's or a bar's page heads with its own (a waste card cites 70 rows)
         for entry in by_id.values():
             src = entry.get('source')
             if src:
-                src['count'] = count(store, src['url'])
+                src['count'] = safe_count(store, src['url'])
                 for more in src.get('also') or []:
-                    more['count'] = count(store, more['url'])
+                    more['count'] = safe_count(store, more['url'])
     return result
+
+
+def previous_receipts(drawn, entry):
+    """One address per row of a chart or a table over the window it was compared with (issue #95, `source.previous_rows`):
+    what the previous bar and a previous column of the row read. None for a row with no previous window of its own; no
+    fallback to the step's rows, so a previous bar never opens the current window."""
+    src = entry.get('source') if isinstance(entry, dict) else None
+    rows, urls = drawn.get('rows'), ((src or {}).get('previous_rows') or {}).get('row')
+    if not urls or not isinstance(rows, list) or len(urls) != len(rows) or entry.get('tool') == 'get_shift_overview':
+        return None
+    return list(urls)
 
 
 def row_receipts(drawn, entry):
@@ -1147,21 +1179,38 @@ def row_receipts(drawn, entry):
 
 # The rows a /data address selects, counted (issue #95): one bounded count per address, under the store's own lock and
 # caps (RecordStore._fetch). The data never changes while a server runs, so a count is read once per store and address.
+# The server answers on several threads, so the cache is read and written under its own lock, and a count is returned from
+# the local it was read into, never from the cache another thread may have just cleared. The query itself runs outside it.
 _COUNTS = {}
+_COUNTS_LOCK = threading.Lock()
 COUNT_CACHE = 20_000
 
 
 def count(store, url):
     key = (id(store), store.content_hash, url)
-    if key not in _COUNTS:
-        path, _, query = url.partition('?')
-        table = path.removeprefix('/data/')
-        filters, _ = parse_filters(table, query)
-        where, params = _where(table, filters)
+    with _COUNTS_LOCK:
+        known = _COUNTS.get(key)
+    if known is not None:
+        return known
+    path, _, query = url.partition('?')
+    table = path.removeprefix('/data/')
+    filters, _ = parse_filters(table, query)
+    where, params = _where(table, filters)
+    n = store._fetch(f'SELECT count(*) AS n FROM {table}{where}', params, limit=1)[0]['n']
+    with _COUNTS_LOCK:
         if len(_COUNTS) >= COUNT_CACHE:
             _COUNTS.clear()
-        _COUNTS[key] = store._fetch(f'SELECT count(*) AS n FROM {table}{where}', params, limit=1)[0]['n']
-    return _COUNTS[key]
+        _COUNTS[key] = n
+    return n
+
+
+def safe_count(store, url):
+    """A count for the query box, or None: a count that fails (the store's time cap, a lock wait) never fails the answer
+    it decorates; the link still opens its rows, whose page counts them."""
+    try:
+        return count(store, url)
+    except Exception:   # noqa: BLE001 - any failure of a decoration leaves the answer as main gave it
+        return None
 
 
 # ---------------------------------------------------------------- receipts: the rows behind each section's own figure

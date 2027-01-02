@@ -48,11 +48,19 @@ function rowsCount(src){ return typeof src.count==='number'?` · ${src.count.toL
 // KPI tile. A chart or a table carries one address per row (`receipts`, datapages.row_receipts), in its step's order; a
 // re-priced chart keeps that order in `byIndex` (Money.reprice), so each row object is mapped once, before any chart
 // sorts or re-ranks it, and a bar reads its own row's address wherever it is drawn.
-const ROW_LINKS=new WeakMap();
-function linkRows(drawn){ const urls=drawn&&Array.isArray(drawn.receipts)?drawn.receipts:null, rows=drawn&&(drawn.byIndex||drawn.rows); if(!urls||!Array.isArray(rows)||rows.length!==urls.length)return; rows.forEach((r,i)=>{const href=rowsHref({url:urls[i]});if(href&&r&&typeof r==='object')ROW_LINKS.set(r,href);}); }
+// A row compared with an earlier window also carries that window's address (`previous_receipts`): its previous bar and
+// previous columns open the records of their own figure, never the current window's.
+const ROW_LINKS=new WeakMap(), PREV_LINKS=new WeakMap();
+function linkRows(drawn){
+ const rows=drawn&&(drawn.byIndex||drawn.rows); if(!Array.isArray(rows))return;
+ for(const [key,links] of [['receipts',ROW_LINKS],['previous_receipts',PREV_LINKS]]){ const urls=Array.isArray(drawn[key])?drawn[key]:null; if(!urls||rows.length!==urls.length)continue;
+  rows.forEach((r,i)=>{const href=rowsHref({url:urls[i]});if(href&&r&&typeof r==='object')links.set(r,href);}); }
+}
 function rowHref(row){ return row&&typeof row==='object'?ROW_LINKS.get(row)||null:null; }
+function prevHref(row){ return row&&typeof row==='object'?PREV_LINKS.get(row)||null:null; }
 // A bar's marks inside an SVG link to its rows, opened in a new tab like every rows link; without one, the svg itself.
-function barLink(svg,row,label){ const href=rowHref(row); if(!href)return svg; const a=svgNode('a',{href,target:'_blank',rel:'noopener',class:'bar-link','aria-label':`${label}: the rows behind it, in the data browser`}); a.append(svgNode('title',{},`${label}: open its rows`)); svg.append(a); return a; }
+function barLink(svg,row,label,previous=false){ const href=previous?prevHref(row):rowHref(row); if(!href)return svg; const what=previous?'the previous window\'s rows behind it':'the rows behind it';
+ const a=svgNode('a',{href,target:'_blank',rel:'noopener',class:previous?'bar-link previous':'bar-link','aria-label':`${label}: ${what}, in the data browser`}); a.append(svgNode('title',{},`${label}: open ${previous?'the previous window\'s':'its'} rows`)); svg.append(a); return a; }
 // The rows behind paragraph i of a card (#151 review). A section the card shows as the server wrote it, in its place,
 // takes the server's own receipt for it (result.receipts: the rows that hold its bold figure). A line the visitor's rates
 // rewrote (Money.repriceSections re-ranks a money tool's lines and renumbers "row N" to the re-ranked rows) takes the
@@ -522,7 +530,7 @@ function pairedChart(chart,wrap){
   const max=shared??niceCeil(Math.max(Math.abs(cur)||0,Math.abs(prev)||0));
   labelText(svg,r[chart.x],f.x0-8,y+20,f.chars); const g=barLink(svg,r,String(r[chart.x]));
   g.append(barPath(f.x0,y+6,(Math.max(0,cur)/max)*(f.x1-f.x0),14,'bar cur'));
-  if(prev!==null)g.append(barPath(f.x0,y+22,(Math.max(0,prev)/max)*(f.x1-f.x0),8,'bar prev'));
+  if(prev!==null)barLink(svg,r,String(r[chart.x]),true).append(barPath(f.x0,y+22,(Math.max(0,prev)/max)*(f.x1-f.x0),8,'bar prev'));   // its own window's rows
   const detail=`${r[chart.x]}: ${fmtVal(cur,unitOf(r))} now; previous ${prev===null?'unavailable':fmtVal(prev,unitOf(r))}`+(r.change?`; ${r.change}`:'');
   const t=svgNode('text',{x:f.x1+8,y:y+20,tabindex:0,'aria-label':detail,class:'val small'},`${fmtVal(cur,'')} vs ${prev===null?'n/a':fmtVal(prev,'')}${unitShort(unitOf(r))?' '+unitShort(unitOf(r)):''}`);t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg,legend([['cur','current window'],['prev','previous window']]));
@@ -536,7 +544,7 @@ function paretoChart(chart,wrap){
  rows.forEach((r,i)=>{const y=f.top+i*36, v=Number(r[key])||0, prev=r[prevKey]===null||r[prevKey]===undefined?null:Number(r[prevKey]);
   labelText(svg,stopLabel(r.category),f.x0-8,y+19,f.chars); const g=barLink(svg,r,stopLabel(r.category));
   g.append(barPath(f.x0,y+6,(v/max)*(f.x1-f.x0),14,i<3?'bar vital':'bar rest'));
-  if(prev!==null)g.append(barPath(f.x0,y+22,(prev/max)*(f.x1-f.x0),6,'bar prev'));
+  if(prev!==null)barLink(svg,r,stopLabel(r.category),true).append(barPath(f.x0,y+22,(prev/max)*(f.x1-f.x0),6,'bar prev'));
   const detail=`${stopLabel(r.category)}: ${fmtVal(v,chart.unit)} over ${r.stops} stops, ${r.share_pct}% of the window, cumulative ${r.cumulative_pct}%; previous window ${prev===null?'unavailable':fmtVal(prev,chart.unit)}.`;
   const t=svgNode('text',{x:f.x1+8,y:y+19,tabindex:0,'aria-label':detail,class:'val'},`${fmtVal(v,'')} · ${Math.round(r.share_pct)}% · cum ${Math.round(r.cumulative_pct)}%`);t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg,legend([['vital','top three'],['rest','the rest'],['prev','previous window']]));
@@ -666,10 +674,11 @@ function showTable(data){
  const columns=TABLE_COLUMNS[data.title]||Object.keys(data.rows[0]).filter(k=>receipt(k)||!omitted.has(k)&&!Array.isArray(data.rows[0][k]));
  const wrap=node('div',undefined,'table-scroll');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',titles[data.title]||data.title);const table=node('table'),head=node('thead'),tr=node('tr');
  for(const key of columns){const th=node('th',labels[key]||key.replaceAll('_',' '));th.scope='col';tr.append(th);}head.append(tr);table.append(head);const body=node('tbody');
- linkRows(data); const linked=data.rows.some(r=>rowHref(r));   // each row's own rows (#95): a trailing cell with its link
+ linkRows(data); const linked=data.rows.some(r=>rowHref(r)||prevHref(r));   // each row's own rows (#95): a trailing cell with its link, and the previous window's
  if(linked){const th=node('th','');th.scope='col';th.setAttribute('aria-label','Rows');tr.append(th);}
  for(const row of data.rows){const tr=node('tr');for(const key of columns){const value=row[key];tr.append(node('td',value===null?'Unavailable':Array.isArray(value)?value.join(', '):typeof value==='number'?Number.isInteger(value)?String(value):value.toFixed(2):String(value??'')));}
-  if(linked){const td=node('td',undefined,'rows-cell'),href=rowHref(row);if(href)td.append(rowsLink(href,`The rows behind this row, in the data browser`));tr.append(td);}body.append(tr);}table.append(body);wrap.append(table);box.append(wrap);const link=queryLink(data.source_result_id);if(link)box.append(link);$('tables').append(box);
+  if(linked){const td=node('td',undefined,'rows-cell'),href=rowHref(row),before=prevHref(row);if(href)td.append(rowsLink(href,`The rows behind this row, in the data browser`));
+   if(before){const a=rowsLink(before,`The previous window's rows behind this row's previous columns, in the data browser`);a.className='rows-link previous';td.append(a);}tr.append(td);}body.append(tr);}table.append(body);wrap.append(table);box.append(wrap);const link=queryLink(data.source_result_id);if(link)box.append(link);$('tables').append(box);
 }
 
 // ---- KPI strip: dashboard-style tiles from a get_period_kpis / compare_periods envelope.

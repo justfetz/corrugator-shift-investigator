@@ -1987,9 +1987,18 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  const weekRows=walk(els.tables).filter(e=>e.tag==='tr').slice(1).map(tr=>(walk(tr).find(c=>c.className==='rows-link')||{}).href);
  assert.deepEqual(weekRows,weekSrc.rows.row,'every table row its own');
  assert.deepEqual(walk(els.charts).filter(e=>e.tag==='a'&&e.class==='bar-link').map(a=>a.href),kpisWeek.charts[0].receipts,'every bar its own');
+ // a previous bar opens the previous window's rows, never the current window's (the #200 review, Codex on app.js:525):
+ // the week's Volume bar opens this week's setups, its previous bar the week before's; the table row's previous columns too
+ const prevBars=walk(els.charts).filter(e=>e.tag==='a'&&e.class==='bar-link previous').map(a=>[a['aria-label'].split(':')[0],a.href]);
+ assert.deepEqual(prevBars.map(([,href])=>href),kpisWeek.charts[0].previous_receipts.filter((u,i)=>u&&kpisWeek.charts[0].rows[i].previous!==null));
+ const volume=kpisWeek.trace[0].data.rows.findIndex(r=>r.metric==='volume_msf');
+ assert.deepEqual(prevBars.find(([label])=>label==='Volume'),['Volume','/data/setups?from=2026-09-07&to=2026-09-11']);
+ assert.notEqual(kpisWeek.charts[0].previous_receipts[volume],kpisWeek.charts[0].receipts[volume]);
+ const weekPrev=walk(els.tables).filter(e=>e.tag==='tr').slice(1).map(tr=>(walk(tr).find(c=>c.className==='rows-link previous')||{}).href);
+ assert.deepEqual(weekPrev,kpisWeek.tables[0].previous_receipts,'every table row its previous window\'s rows too');
  assert.equal(textOf(walk(els.queries).find(e=>/rows-step/.test(e.className||''))),'Rows: shift_kpis · 15 rows ↗');
  console.log('UI issue-142 checks passed: /data lists the tables, a table page shows its schema with contract links, then its rows newest first with filters from the address (a day replaces a span, a repeated filter is any of its values), and its query; a list of shifts stays one parameter; a receipt links to the rows behind its own figure, the server receipt per section when it lines up, and a repriced lever line to the rows of its own lever.');
- console.log('UI issue-95 checks passed: the query box says how many rows each step read; each shift tile, period KPI tile, chart bar and table row opens the rows behind its own figure, in the server\'s row order whatever order the chart draws.');
+ console.log('UI issue-95 checks passed: the query box says how many rows each step read; each shift tile, period KPI tile, chart bar and table row opens the rows behind its own figure, in the server\'s row order whatever order the chart draws; a previous bar and a row\'s previous columns open the previous window\'s rows.');
 })().catch(error=>{console.error(error);process.exit(1);});
 
 // ---- issue #137: a fresh page lands on the server's landing (the store's last production day, shift 1, Window Day; the
