@@ -31116,6 +31116,203 @@
      "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), shift 2, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
     ]
    }
+  },
+  {
+   "id": "money-adjacent-waste-cost-vs-last-week-is-the-waste-breakdown",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what did waste cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the waste breakdown, priced, each line beside its previous week. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-waste-cost-vs-last-week-shift-2",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "what did waste cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the waste breakdown, priced (all shifts: a number asked with no shift named answers all shifts, the owner's scope ruling), under shift 2. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-pareto-minutes-vs-last-week-is-the-pareto",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "which reason is costing us the most minutes compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the downtime Pareto in minutes, priced, with the previous week's minutes beside it. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=pareto",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+ min\\*\\* at Stacker, the largest unplanned reason · .* · previous [0-9.]+ min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-compared-with-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question, the overview against the week before, its Pareto and waste priced. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-against-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars against last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question said with 'against', the overview against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-compared-to-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars compared to last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question said with 'compared to', the overview against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-month-in-dollars-vs-last-month-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this month so bad in dollars compared with last month",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the month's why question, the overview against the month before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-bond-rejects-money-vs-last-week-is-the-waste-breakdown",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "the money on bond rejects this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a reject named beside the money word keeps the waste breakdown, priced, as on main. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-rejects-cost-vs-last-week-is-the-semantic-dry-end",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what did rejects cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the semantic model's dry-end rejects priced, against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=semantic&m=dry_end_usd&compare=prev",
+    "status": "complete",
+    "sections_match": [
+     "^Dry-end rejects, priced this week: \\*\\*\\$[0-9,]+\\*\\* · the week before: \\$[0-9,]+"
+    ]
+   }
+  },
+  {
+   "id": "money-threshold-more-than-500-refused-with-its-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what is costing us more than $500 this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 2): a threshold or a value compared said with 'than' is refused with main's reason, the semantic model's, never the generic money refusal 66be16d gave ('Dollars come with where the money went...'). 'Than' is no longer read as a comparison of windows.",
+   "expect": {
+    "raises": "^'than' compares with another value, excludes one or names a threshold, which the semantic model does not read"
+   }
+  },
+  {
+   "id": "money-threshold-trim-more-than-shear-refused-with-its-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "is trim costing us more than shear this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 2): a threshold or a value compared said with 'than' is refused with main's reason, the semantic model's, never the generic money refusal 66be16d gave ('Dollars come with where the money went...'). 'Than' is no longer read as a comparison of windows.",
+   "expect": {
+    "raises": "^'than' compares with another value, excludes one or names a threshold, which the semantic model does not read"
+   }
+  },
+  {
+   "id": "money-adjacent-trim-cost-compared-with-last-week-is-the-semantic-trim",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what does trim cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1), found by its question-lab check: the ownership lens (what trim costs) carries no previous window, so it keeps main's comparison words, and main's answer, the semantic model's side trim priced against the week before. 66be16d refused it as a comparison in dollars. Said with 'vs' it stays refused, as on main (money-trim-cost-vs-last-week-refused-ownership).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=semantic&m=trim_usd&compare=prev",
+    "status": "complete",
+    "sections_match": [
+     "^Side trim, priced this week: \\*\\*\\$[0-9,]+\\*\\* · the week before: \\$[0-9,]+"
+    ]
+   }
   }
  ]
 }

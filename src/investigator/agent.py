@@ -317,11 +317,16 @@ MONEY_ONLY = ("Dollars come with where the money went this shift, the levers in 
               "and the downtime, waste, rejects and speed-opportunity answers. A comparison, trend, speed against normal, "
               "volume, rollstock, grade, over/under-run, stops-per-day, summary, matrix, notes or ranking in dollars is not "
               "available yet: ask for it without dollars, or ask where the money is.")
-# A comparison in a money question (issue #94): main's four words ("compare", "comparison", "versus", "vs"), "week over week", or
-# "compared", "comparing", "against", "than" or "relative to" before anything but a standard: "compared to standard" and "against
-# target" are the levers' own basis, not a second window, and main answered them with the levers.
-MONEY_COMPARED = (r"\b(compare|comparison|versus|vs)\b|\b(week|month|period)[- ]over[- ](week|month|period)\b"
-                  r"|\b(compare[ds]|comparing|against|than|relative to)\b"
+# main's comparison words in a money question: every money question the levers do not answer (the waste breakdown, the Pareto, the
+# overview of a why, the semantic model's priced lines, the ownership lens) reads only these, as on main, whose own answers carry
+# the previous window (the coordinator's fix round 1 on PR #198, fix 1)
+MAIN_COMPARED = r"\b(compare|comparison|versus|vs)\b"
+# A comparison in a question the levers' card answers (issue #94): main's four words, "week over week", or "compared", "comparing",
+# "against" or "relative to" before anything but a standard: "compared to standard" and "against target" are the levers' own basis,
+# not a second window, and main answered them with the levers. "Than" is not read here: a threshold or a value compared ("costing
+# us more than $500", "trim more than shear") keeps the semantic model's refusal that says why (fix round 1 on PR #198, fix 2).
+MONEY_COMPARED = (MAIN_COMPARED + r"|\b(week|month|period)[- ]over[- ](week|month|period)\b"
+                  r"|\b(compare[ds]|comparing|against|relative to)\b"
                   r"(?!(\s+(to|with|against))?\s+(the\s+|its\s+|their\s+|our\s+)?(standards?|targets?|bands?|plan|budget)\b)")
 # "compared with last week", "vs the previous month", "against the period before", "than the prior period": the window before the
 # asked one, by its grain (record_store.previous_window); "month over month" the same
@@ -2048,11 +2053,15 @@ def parse_period_request(lower, current, shifts, named_day=None, asked=None):
     # A money question held against the window before it, of the window's own grain ("this week compared with last week", "vs last
     # month", "against the previous period"), is the levers' card in the window asked: every lever carries that window beside it
     # (issue #94). Any other comparison in dollars is still refused, and so is one the ownership lens's lines would drop.
+    # A question the levers do not answer keeps main's routing (fix round 1 on PR #198, fix 1): its comparison words are main's. So
+    # does the ownership lens, whose lines carry no previous window: "what does trim cost this week compared with last week" is the
+    # semantic model's priced trim against the week before, as on main.
     levers_asked = money and not (speedvar or ((pareto or waste or why) and not lens)) and lens != 'ownership'
     grain = period or getattr(current, 'period', 'day')
     against_previous = levers_asked and grain in ('week', 'month', 'fiscal') and money_previous_grain(lower) == grain
+    compared = re.search(MONEY_COMPARED if levers_asked else MAIN_COMPARED, lower)
     if money and not speedvar and (trend or baseline or rollstock or overrun or (grade and not why) or profile or this_shift or volume_ask
-                                   or len(set(months)) >= 2 or (re.search(MONEY_COMPARED, lower) and not against_previous)):
+                                   or len(set(months)) >= 2 or (compared and not against_previous)):
         raise ValueError(MONEY_ONLY)   # never answer a different question: the comparison, trend or volume would be dropped
     if money and (speedvar or ((pareto or waste or why) and not lens)):
         # The Pareto and the waste breakdown carry their dollars on every row; the overview of a diagnosis
