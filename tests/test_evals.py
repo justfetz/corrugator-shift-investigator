@@ -532,7 +532,15 @@ def test_every_routing_case_records_its_canonical_url_and_the_runner_asserts_it(
     # + the coordinator's review of 351f95c, 12 (a shift named by its order after 'since', 6; the window's own start with more words, 6)
     # + issue #172's PR 1, 4 (Read as leads the worked ranking, and three known defects of the top N family: a place before "downtime
     # reasons" answered as the review)
-    assert len(routing) == 741 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
+    # + issue #94's PR 1, 14 (the money levers held against the window before: its four acceptance questions under shift 2 and the
+    # Week control and under All and the Month control, the supervisor lens, the compare verb, how did this week go versus last week in
+    # dollars, the records' first week with none before it, a downtime reason's dollars against last week read by the semantic model,
+    # and "compared to standard" kept the levers) + the coordinator's fix round 1 on PR #198, 10 (money-adjacent questions with a comparison
+    # word keep main's answers: the waste breakdown twice, the Pareto, four overviews of a why, a reject's money, the semantic model's dry
+    # end and its side trim) + its fix round 2, 8 (a standard, a goal, a normal or an expected beside the money keeps main's levers, 6;
+    # "the week prior" is the previous week, and "the week before last" is not) + the Codex connector's finding on aa34c8f, 1 ("for the
+    # week" is the window asked beside the previous week)
+    assert len(routing) == 774 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
     case = copy.deepcopy(next(c for c in CASES if c['id'] == 'why-slow'))
     outcome, failures, note, _ = golden.run_case(case)
     assert outcome == 'pass' and 'URL' in note and golden.URL_MS[case['id']] > 0, (failures, note)

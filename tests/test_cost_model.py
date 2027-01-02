@@ -2,6 +2,7 @@
 import pytest
 
 from investigator import cost_model
+from investigator import agent
 from investigator.agent import Agent, Context, parse_request
 from investigator.narrative import evidence_packet
 from investigator.openai_provider import DOLLAR_FIELDS, compact_result
@@ -177,14 +178,52 @@ def test_server_prices_with_the_visitors_rates():
 
 
 @pytest.mark.parametrize('question', [
-    'Compare September with August in dollars', 'How did this week go versus last week in dollars?',
+    'Compare September with August in dollars',
     'Trend of trim in dollars over eight weeks', 'How much paper did we consume this month in dollars?',
-    'Summarize this shift in dollars', 'Show the setup matrix in dollars',
+    'Summarize this shift in dollars', 'Show the setup matrix in dollars', 'What does trim cost this week vs last week?',
 ])
 def test_money_never_answers_a_different_question(question):
-    """A money word with another shape is refused with what to ask, never answered as something else."""
+    """A money word with another shape is refused with what to ask, never answered as something else. Issue #94 took "this week
+    versus last week in dollars" off this list (the levers' card carries the previous week beside every lever, below); asked of the
+    ownership lens, whose lines carry no previous window yet, it stays refused (against another grain, golden
+    money-this-week-vs-last-month-refused)."""
     with pytest.raises(ValueError, match='not available yet'):
         parse_request(question, Context(DAY, 2, scope='shift'))
+
+
+@pytest.mark.parametrize('question', ['where is the money this week vs last month', 'top 5 opportunities this month compared with last week',
+                                      'where is the money in september vs last month', 'what is costing us in P2 vs the previous period'])
+def test_the_router_never_holds_a_window_against_the_previous_one_of_another_grain(question):
+    """The Codex connector's finding on PR #198: the window asked is read apart from the comparison, so "this week vs last month" (the
+    comparison's month would have made the window September against August) and a named month or period beside the previous window
+    are refused by the router, never answered as another pair of windows."""
+    with pytest.raises(ValueError):
+        agent._parse_request(question, Context(DAY, 2, scope='shift', period='week'))
+
+
+@pytest.mark.parametrize('question', ['where is the money on Monday this week vs last week', 'where is the money on monday vs last week',
+                                      'where is the money this week vs last week on the 10th', "where's the money on 9/15 vs last week",
+                                      'where is the money this week vs last week in the morning',
+                                      "where's the money this week versus last week daily",
+                                      'where are we losing money over the weekend this month versus last month'])
+def test_the_previous_window_never_drops_a_time_the_question_names(question):
+    """The Codex connector's finding on aa34c8f (PR #198): the comparison may only add the previous window to the one window the question
+    asks, so a weekday, a date, a part of the day or any other time named beside it keeps main's path (refused as a comparison in
+    dollars), never the whole window's levers with the time dropped."""
+    with pytest.raises(ValueError, match='^Dollars come with'):
+        parse_request(question, Context(DAY, None, scope='day', period='week'))
+
+
+@pytest.mark.parametrize('question, period', [
+    ('How did this week go versus last week in dollars?', 'week'), ('Where are we losing money this month vs last month?', 'month'),
+    ('Top 3 opportunities compared with the previous period', 'fiscal'), ('where is the money month over month', 'month'),
+])
+def test_money_against_the_window_before_is_the_levers_in_the_window_asked(question, period):
+    """Issue #94, PR 1: a money question held against the window before it, of its own grain, is the levers' card in the window
+    asked (get_opportunities carries that window beside every lever), never the comparison dropped or refused."""
+    request = parse_request(question, Context(DAY, 2, scope='shift'))
+    assert request['intent'] == 'period_money'
+    assert [(s['tool'], s['arguments']['window']) for s in request['plan']] == [('get_opportunities', {'period': period, 'anchor': DAY})]
 
 
 @pytest.mark.parametrize('question, intent, tool', [

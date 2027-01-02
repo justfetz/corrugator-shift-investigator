@@ -9,7 +9,8 @@ const fs=require('node:fs');
 const Money=require('../src/investigator/web/money.js');
 const FIELDS=['msf','paper_usd','machine_minutes','machine_time_usd','usd','usd_per_year','msf_not_made','contribution_usd','contribution_usd_per_year','contribution_status','usd_basis','share_of_window_pct','rank','lever','gap','quantity','records','control','group','apart','apart_note',
  'band_target','shifts_over','at_standard_usd','above_standard_usd','all_recorded_usd','year_terms','above_terms','price_terms',   // the money ledger's rows (issue #164)
- 'usd_shown','at_standard_usd_shown','above_standard_usd_shown','over_records','shifts'];   // the whole dollars a card prints (PR #168)
+ 'usd_shown','at_standard_usd_shown','above_standard_usd_shown','over_records','shifts',   // the whole dollars a card prints (PR #168)
+ 'previous_usd','previous_usd_shown','change_usd','change_usd_shown','previous_terms'];   // the previous window beside a lever (issue #94)
 const TOTALS=['total_usd','total_paper_usd','total_machine_time_usd','total_usd_per_year','total_contribution_usd','contribution_status','provenance','gap_machine_minutes','gap_usd','gap_usd_per_year','gap_contribution_usd',
  'buckets','area_sqft','area_msf','stop_minutes','speed_minutes','waste_run_minutes','machine_minutes','msf_not_made',   // the summary the card states (#31b review)
  'tile_money','shifts',
@@ -19,7 +20,9 @@ const TOTALS=['total_usd','total_paper_usd','total_machine_time_usd','total_usd_
  'ptd_usd','ptd_usd_per_year','ptd_levers','ptd_terms',
  'total_usd_shown','total_paper_usd_shown','total_machine_time_usd_shown','at_standard_usd_shown','above_standard_usd_shown','no_band_usd_shown','all_in_usd_shown',
  'controllable_usd_shown','dry_end_usd_shown','dry_end_at_standard_usd_shown','dry_end_above_standard_usd_shown','ptd_usd_shown','details','display_terms',
- 'total_contribution_usd_shown'];   // whole dollars that add up (PR #168)   // the money ledger: its totals and its period to date (issue #164)   // a money card's gaps apart and its all-in total (the owner, PR #111)   // the ownership lens's tag-scrap subtotal (PR #111)
+ 'total_contribution_usd_shown',
+ 'previous_window','previous_total_usd','previous_total_usd_shown','change_total_usd_shown','previous_controllable_usd_shown','change_controllable_usd_shown',
+ 'production_days_current','production_days_previous','equal_production_days','previous_display_terms'];   // the previous window beside the levers (issue #94)   // whole dollars that add up (PR #168)   // the money ledger: its totals and its period to date (issue #164)   // a money card's gaps apart and its all-in total (the owner, PR #111)   // the ownership lens's tag-scrap subtotal (PR #111)
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function parity(file){
  const {cfg,cases}=JSON.parse(fs.readFileSync(file,'utf8')), bad=[]; let fields=0, lines=0;

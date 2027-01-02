@@ -1312,6 +1312,12 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  // the client formula, from the stored quantities, gives the stored figures (evals/make_client_money.py wrote both)
  const again=Money.reprice('get_shift_dollars',golden.input,Money.effective(cfg,Money.parse(golden.rates,cfg)),cfg);
  assert.deepEqual(again.rows.map((r,i)=>Object.fromEntries(Object.keys(golden.output.rows[i]).map(k=>[k,r[k]]))),golden.output.rows,'money.js drifted from evals/client_money.json: rerun evals/make_client_money.py');
+ // issue #94: a window's levers with the previous week beside each, the previous total and the change, at the same rates
+ const opp=golden.opportunities, oppAgain=Money.reprice('get_opportunities',opp.input,Money.effective(cfg,Money.parse(golden.rates,cfg)),cfg);
+ assert.deepEqual(oppAgain.rows.map((r,i)=>Object.fromEntries(Object.keys(opp.output.rows[i]).map(k=>[k,r[k]]))),opp.output.rows,'money.js drifted from evals/client_money.json (opportunities): rerun evals/make_client_money.py');
+ for(const k of Object.keys(opp.output).filter(k=>k!=='rows'))assert.deepEqual(oppAgain[k],opp.output[k],`money.js drifted from evals/client_money.json (opportunities ${k})`);
+ assert.equal(oppAgain.previous_total_usd_shown,oppAgain.rows.filter(r=>!r.apart).reduce((s,r)=>s+r.previous_usd_shown,0),'the previous levers add to the previous total');
+ assert.equal(oppAgain.change_total_usd_shown,oppAgain.total_usd_shown-oppAgain.previous_total_usd_shown,'the change is this window less the previous, as printed');
  // issue #135 on the ledger (issue #164): side trim's lever keeps its control through the re-price (targets.json's trim band
  // lever), stays ranked and in the total; every other lever is the crew's; the rows shown apart are outside the total
  assert.deepEqual(again.rows.filter(r=>!r.apart&&r.control!=='controllable').map(r=>[r.lever,r.control,typeof r.rank]),[['Side trim over the 3.1% target','schedule-driven','number']],'only side trim is schedule-driven, ranked');

@@ -5932,11 +5932,11 @@
      "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · \\$[0-9,]+ a year at this period's rate, from 4-4-5 P[0-9]+.* to date through [A-Z][a-z]{2} [0-9]+ [A-Z][a-z]{2}, [0-9]+ production days \\(query 1\\)$",
      "^- [0-9]+\\. Speed under the grade baseline: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate · [0-9]+ of [0-9]+ wet-end runs under their grade baseline",
      "^- [0-9]+\\. Operator downtime over the 2\\.5% band: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate · [0-9]+ of [0-9]+ shifts over the 2\\.5% band, operator downtime [0-9.]+% of scheduled minutes",
-     "^September 2026 .*, all shifts\\. Window coverage",
+     "^September 2026 \\(2026-09-01 to 2026-09-30\\), all shifts, versus August 2026 \\(2026-08-01 to 2026-08-31\\)\\. Window coverage: complete; previous complete\\.$",
      "never prescribe a machine adjustment"
     ]
    },
-   "note": "Issue #164 (the owner's calls of 2026-11-14): the levers are the ledger's six, each its gap to its band (speed under each grade's baseline, operator and maintenance downtime over their bands replace each recorded reason, which is where to look), ranked by this window's dollars with a yearly figure at this period's rate from period to date. PR #168's fix round (the coordinator's default, 2026-11-15): the period to date's label carries its end day (\"4-4-5 P2 to date through Mon 14 Sep\"), so the pattern reads it there; nothing else in the pattern changed."
+   "note": "Issue #164 (the owner's calls of 2026-11-14): the levers are the ledger's six, each its gap to its band (speed under each grade's baseline, operator and maintenance downtime over their bands replace each recorded reason, which is where to look), ranked by this window's dollars with a yearly figure at this period's rate from period to date. PR #168's fix round (the coordinator's default, 2026-11-15): the period to date's label carries its end day (\"4-4-5 P2 to date through Mon 14 Sep\"), so the pattern reads it there; nothing else in the pattern changed. Issue #94 (PR 1): every lever carries the previous window of its grain beside it, so the card's window line names it (\"versus August 2026 ...\"); the pattern reads it there, and requires it."
   },
   {
    "id": "money-costing-us-week-shift-2",
@@ -7277,7 +7277,7 @@
    "mode": "offline",
    "scope": "day",
    "question": "Where's my biggest opportunity this month?",
-   "note": "The coordinator's re-review of PR #123 (2026-11-13), item 4: every dry-end family was filed as 'controllable, temperatures', so the other family (cracking, handling, paper, print) and misalignment read as temperature problems. Each family now carries its own cause from reject_reasons.json: bond and warp temperature, moisture the steam and temperature along the machine, misalignment the slitter, scorer and knife, and other its four causes in the taxonomy's order, cracking the board surface, handling after the knife, paper as received (partly controllable: receiving and roll prep) and print the pre-print. The supervisor lens shows each one beside the lever. Issue #164 (the owner's calls of 2026-11-14): dry end is one lever, its gap to the 1% band, so the families are no longer five levers: the one lever names each family with its own cause, as the coordinator's re-review asked, and never \"temperatures\" for all of them.",
+   "note": "The coordinator's re-review of PR #123 (2026-11-13), item 4: every dry-end family was filed as 'controllable, temperatures', so the other family (cracking, handling, paper, print) and misalignment read as temperature problems. Each family now carries its own cause from reject_reasons.json: bond and warp temperature, moisture the steam and temperature along the machine, misalignment the slitter, scorer and knife, and other its four causes in the taxonomy's order, cracking the board surface, handling after the knife, paper as received (partly controllable: receiving and roll prep) and print the pre-print. The supervisor lens shows each one beside the lever. Issue #164 (the owner's calls of 2026-11-14): dry end is one lever, its gap to the 1% band, so the families are no longer five levers: the one lever names each family with its own cause, as the coordinator's re-review asked, and never \"temperatures\" for all of them. Issue #94 (PR 1): a window's lever ends with the previous window of its grain beside it, as the downtime review's reasons do (\"previous $X, +$Y\"); the pattern requires it before the citation.",
    "expect": {
     "url": "/corr/1/day/2026-09-14?measure=money&window=month&lens=supervisor",
     "status": "complete",
@@ -7295,7 +7295,7 @@
      }
     ],
     "sections_match": [
-     "^- [0-9]+\\. Dry end over the 1% target: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate · .+ · controllable, bond: temperature; warp: temperature; misalignment: slitter, scorer and knife; moisture: steam and temperature along the machine; other: board surface; handling after the knife; paper as received, partly controllable \\(receiving and roll prep\\); pre-print · owner role: owner to set · look at: [a-z]+ rejects by grade, the largest dry-end family \\(query 1 · row [0-9]+\\)$"
+     "^- [0-9]+\\. Dry end over the 1% target: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate · .+ · controllable, bond: temperature; warp: temperature; misalignment: slitter, scorer and knife; moisture: steam and temperature along the machine; other: board surface; handling after the knife; paper as received, partly controllable \\(receiving and roll prep\\); pre-print · owner role: owner to set · look at: [a-z]+ rejects by grade, the largest dry-end family · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row [0-9]+\\)$"
     ],
     "sections_not_match": "controllable, temperatures"
    }
@@ -24836,9 +24836,9 @@
    "reviewed_by": "owner-pending",
    "question": "how much money did we lose this year",
    "expect": {
-    "raises": "^The question names no measure the semantic model holds\\. Did you mean '[^']+ year to date'"
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
    },
-   "note": "Issue #185, the reviewer subagent's check of b76f8e4: b76f8e4 read 'this year' as the year to date and, the rest refused, let the shift's dollars for the selected day answer (**$502** above standard this shift). No hand route reads the year to date: refused, with questions over it. Main refused 'this year' as a window."
+   "note": "Issue #185, the reviewer subagent's check of b76f8e4: b76f8e4 read 'this year' as the year to date and, the rest refused, let the shift's dollars for the selected day answer (**$502** above standard this shift). No hand route reads the year to date: refused, with questions over it. Main refused 'this year' as a window. Issue #94 (PR 1, the coordinator's scope item 3): the money levers year to date are refused by name, that the year to date is not yet priced, with money questions that answer (this week, the 4-4-5 period to date); the reading's stop counts it offered before ('Did you mean ... year to date', a count of stops) answered a different question."
   },
   {
    "id": "top-n-ytd-waste-breakdown-refused-not-the-day",
@@ -30559,6 +30559,1110 @@
     "tools_only": [
      "semantic_query",
      "render_chart"
+    ]
+   }
+  },
+  {
+   "id": "money-vs-last-week-costing-us-most-shift-2-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "what's costing us the most this week compared with last week",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 1, under shift 2 and the Week control: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main answered it with the week's levers and no previous window anywhere: the comparison asked for was dropped.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14/shift/2?measure=money",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), shift 2, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-vs-last-week-costing-us-most-all-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "what's costing us the most this week compared with last week",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 1, under All and the Month control: the window asked (this week) is answered, not the Month control's: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main answered it with the week's levers and no previous window anywhere: the comparison asked for was dropped.",
+   "expect": {
+    "url": "/corr/1/month/2026-09-14?measure=money&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-top-5-vs-last-week-shift-2-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "top 5 opportunities vs last week",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 2, under shift 2 and the Week control (the six levers ranked, each with its previous week): a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14/shift/2?measure=money",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), shift 2, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$",
+     "^- [0-9]+\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* .* · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row [0-5]\\)$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-top-5-vs-last-week-all-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "top 5 opportunities vs last week",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 2, under All and the Month control: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/month/2026-09-14?measure=money&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-losing-this-month-vs-last-month-shift-2-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "where are we losing money this month vs last month",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 3, under shift 2 and the Week control: September's 22 production days against August's 21 say the change is not like for like: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14/shift/2?measure=money&window=month",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^September 2026 \\(2026-09-01 to 2026-09-30\\), shift 2, versus August 2026 \\(2026-08-01 to 2026-08-31\\)\\. Window coverage: complete; previous complete\\.$",
+     "^Unequal production days: 22 this window, 21 the previous: each window's dollars are its own total, so the change is not like for like\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-losing-this-month-vs-last-month-all-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "where are we losing money this month vs last month",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 3, under All and the Month control: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/month/2026-09-14?measure=money",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^September 2026 \\(2026-09-01 to 2026-09-30\\), all shifts, versus August 2026 \\(2026-08-01 to 2026-08-31\\)\\. Window coverage: complete; previous complete\\.$",
+     "^Unequal production days: 22 this window, 21 the previous: each window's dollars are its own total, so the change is not like for like\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-top-3-vs-previous-period-shift-2-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "top 3 opportunities compared with the previous period",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 4, the 4-4-5 period, under shift 2 and the Week control: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main answered it with the 4-4-5 period's levers and no previous period anywhere: the comparison asked for was dropped.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14/shift/2?measure=money&window=period",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "fiscal",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^4-4-5 P2 \\(4 weeks\\) 2026-08-31 to 2026-09-27, shift 2, versus 4-4-5 P1 \\(4 weeks\\) 2026-08-03 to 2026-08-30\\. Window coverage: complete; previous complete\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-top-3-vs-previous-period-all-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "top 3 opportunities compared with the previous period",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 4, the 4-4-5 period, under All and the Month control: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main answered it with the 4-4-5 period's levers and no previous period anywhere: the comparison asked for was dropped.",
+   "expect": {
+    "url": "/corr/1/month/2026-09-14?measure=money&window=period",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "fiscal",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^4-4-5 P2 \\(4 weeks\\) 2026-08-31 to 2026-09-27, all shifts, versus 4-4-5 P1 \\(4 weeks\\) 2026-08-03 to 2026-08-30\\. Window coverage: complete; previous complete\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-top-opportunities-vs-last-week-supervisor",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "top opportunities vs last week",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 2 reworded into the supervisor lens (\"top opportunities\"): a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet). The supervisor lens keeps its own order and total (issue #101): the previous total is its controllable levers', and side trim, schedule-driven and unranked, carries its previous week too.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money&lens=supervisor",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": null,
+       "lens": "supervisor"
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* in controllable levers above standard across 5 levers · ",
+     "^Previous window: \\$[0-9,]+ in controllable levers above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate .* · controllable, .* · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$",
+     "^- Side trim over the 3% target: \\*\\*\\$[0-9,]+\\*\\* .* · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row [0-9]+\\)$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-compare-this-month-to-last-month",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "compare the money this month to last month",
+   "note": "Issue #94, PR 1 (the coordinator's scope, comment 8292931846), acceptance question 3 reworded with the compare verb: a money question held against the window before it is answered by the levers' card in the window asked, never with the comparison dropped. Every lever carries the previous window of the same grain and shift scope beside it (its dollars above standard there, as printed, and the change), the card's total carries the previous total and the change, and the window line names the previous window. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money&window=month",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "tools_only": [
+     "get_opportunities",
+     "render_chart"
+    ],
+    "charts": 1,
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^- 1\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* · \\$[0-9,]+ a year at this period's rate.* · look at: .+ · previous \\$[0-9,]+, [+-]\\$[0-9,]+ \\(query 1 · row 0\\)$",
+     "^September 2026 \\(2026-09-01 to 2026-09-30\\), all shifts, versus August 2026 \\(2026-08-01 to 2026-08-31\\)\\. Window coverage: complete; previous complete\\.$",
+     "^Unequal production days: 22 this window, 21 the previous: each window's dollars are its own total, so the change is not like for like\\.$"
+    ],
+    "sections_not_match": "previous unavailable|a year at this period's rate [^·]*previous window"
+   }
+  },
+  {
+   "id": "money-vs-last-week-previous-unavailable-first-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "day": "2025-01-01",
+   "scope": "day",
+   "question": "where is the money this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's scope item 1: a previous window outside the records reads \"previous unavailable\", never zero (shapes.review_previous's rule). The records' first week, 30 December 2024 to 3 January 2025, holds three production days, and the week before it none: every lever says previous unavailable, the window line says so, and no previous total or change is printed.",
+   "expect": {
+    "url": "/corr/1/day/2025-01-01?measure=money&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2025-01-01"
+       },
+       "shift": null
+      }
+     }
+    ],
+    "sections_match": [
+     "^- [0-9]+\\. [^:]+: \\*\\*\\$[0-9,]+\\*\\* .* · previous unavailable \\(query 1 · row 0\\)$",
+     "^Week 2024-12-30 to 2025-01-03 \\(Mon-Fri\\), all shifts, versus Week 2024-12-23 to 2024-12-27 \\(Mon-Fri\\)\\. Window coverage: partial; previous unavailable\\.$"
+    ],
+    "sections_not_match": "previous \\$|^Previous window|[+-]\\$[0-9]"
+   }
+  },
+  {
+   "id": "money-top-5-opportunities-ytd-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "top 5 opportunities year to date",
+   "note": "Issue #94, PR 1, acceptance question 5 and the coordinator's scope item 3: the money levers year to date are refused by name, the year to date not yet priced (PR 2 of #94, with #103 and #106), with money questions that answer (this week, the 4-4-5 period to date), never stop counts. Main refused it with 'The question names no measure the semantic model holds. Did you mean 'which shift had the most stops year to date' ...'', offering stop counts.",
+   "expect": {
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
+   }
+  },
+  {
+   "id": "money-where-is-the-money-this-year-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "where is the money this year",
+   "note": "Issue #94, PR 1, acceptance question 5 and the coordinator's scope item 3: the money levers year to date are refused by name, the year to date not yet priced (PR 2 of #94, with #103 and #106), with money questions that answer (this week, the 4-4-5 period to date), never stop counts. Main refused it with 'The question names no measure the semantic model holds. Did you mean 'stops by place year to date' ...'', offering stop counts.",
+   "expect": {
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
+   }
+  },
+  {
+   "id": "money-top-3-opportunities-ytd-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "top 3 opportunities ytd",
+   "note": "Issue #94, PR 1, acceptance question 5 and the coordinator's scope item 3: the money levers year to date are refused by name, the year to date not yet priced (PR 2 of #94, with #103 and #106), with money questions that answer (this week, the 4-4-5 period to date), never stop counts. Main refused it with 'The question names no measure the semantic model holds. Did you mean 'which shift had the most stops year to date' ...'', offering stop counts.",
+   "expect": {
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
+   }
+  },
+  {
+   "id": "money-this-week-vs-last-month-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "period": "week",
+   "question": "what's costing us this week compared with last month",
+   "note": "Issue #94, PR 1: only the window before the asked one, of its own grain, is beside the levers, so this week held against last month is refused, as on main, never answered with the week before it.",
+   "expect": {
+    "raises": "windows of different lengths"
+   }
+  },
+  {
+   "id": "money-trim-cost-vs-last-week-refused-ownership",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "period": "week",
+   "question": "what does trim cost this week vs last week",
+   "note": "Issue #94, PR 1: the ownership lens's lines (the total cost of the waste recorded) carry no previous window yet, so a comparison asked of it stays refused, as on main, never answered with the comparison dropped.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-downtime-reason-cost-vs-last-week-semantic",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "period": "week",
+   "question": "which downtime reason cost us the most this week vs last week",
+   "note": "Issue #94, PR 1: the router no longer refuses a money comparison against the week before by the word 'vs' alone, so the semantic model's reading answers it: downtime priced by reason this week, the most first, each with the previous week beside it. Main refused it (a comparison in dollars is not available yet).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=semantic&m=downtime_usd&by=reason&rank=most&compare=prev",
+    "status": "complete",
+    "sections_match": [
+     "^Stacker had the most downtime, priced this week, leaving out Planned maintenance and Power outage: \\*\\*\\$[0-9,]+\\*\\*",
+     "^- Stacker: \\*\\*\\$[0-9,]+\\*\\* · [0-9.]+ min · previous \\$[0-9,]+"
+    ]
+   }
+  },
+  {
+   "id": "money-compared-to-standard-is-the-levers-not-a-comparison",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "question": "where are we losing money compared to standard this month",
+   "note": "Issue #94, PR 1 (found by its own review): the router now reads 'compared', 'against' and 'than' as a comparison in a money question, but 'compared to standard' or 'against target' is the levers' own basis, not a second window, so it is the month's levers, as on main, with the previous month beside each; never refused as a comparison in dollars.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14?measure=money&window=month",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "month",
+        "anchor": "2026-09-14"
+       },
+       "shift": null
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "money-how-did-this-week-go-vs-last-week-in-dollars",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "question": "How did this week go versus last week in dollars?",
+   "note": "Issue #94, PR 1: a money question held against the week before it is the week's levers, each with the previous week beside it, the card's total there and the change. Main refused it (a comparison in dollars is not available yet); tests/test_cost_model.py held that refusal, and now holds this week versus last month in dollars refused instead.",
+   "expect": {
+    "url": "/corr/1/day/2026-09-14/shift/2?measure=money&window=week",
+    "status": "complete",
+    "tools": [
+     {
+      "tool": "get_opportunities",
+      "arguments": {
+       "window": {
+        "period": "week",
+        "anchor": "2026-09-14"
+       },
+       "shift": 2
+      }
+     }
+    ],
+    "sections_match": [
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), shift 2, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-waste-cost-vs-last-week-is-the-waste-breakdown",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what did waste cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the waste breakdown, priced, each line beside its previous week. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-waste-cost-vs-last-week-shift-2",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "what did waste cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the waste breakdown, priced (all shifts: a number asked with no shift named answers all shifts, the owner's scope ruling), under shift 2. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-pareto-minutes-vs-last-week-is-the-pareto",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "which reason is costing us the most minutes compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the downtime Pareto in minutes, priced, with the previous week's minutes beside it. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=pareto",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+ min\\*\\* at Stacker, the largest unplanned reason · .* · previous [0-9.]+ min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-compared-with-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question, the overview against the week before, its Pareto and waste priced. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-against-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars against last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question said with 'against', the overview against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-in-dollars-compared-to-last-week-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this week so bad in dollars compared to last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a why question said with 'compared to', the overview against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-why-bad-month-in-dollars-vs-last-month-is-the-overview",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "why was this month so bad in dollars compared with last month",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the month's why question, the overview against the month before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=overview&window=month",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.,]+ ft/min\\*\\* with stops · [+-][0-9.,]+ vs [0-9.,]+ ft/min"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-bond-rejects-money-vs-last-week-is-the-waste-breakdown",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "the money on bond rejects this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: a reject named beside the money word keeps the waste breakdown, priced, as on main. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=waste",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*[0-9.]+%\\*\\* of gross in side trim, the largest waste · previous [0-9.]+%, [+-][0-9.]+ points"
+    ]
+   }
+  },
+  {
+   "id": "money-adjacent-rejects-cost-vs-last-week-is-the-semantic-dry-end",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what did rejects cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1): the router reads 'compared', 'against' and 'than' as a comparison only where the levers' card answers the question. This money-adjacent question is not the levers: the semantic model's dry-end rejects priced, against the week before. It keeps main's answer, whose card carries the previous window already. 66be16d refused it as a comparison in dollars (\"Dollars come with where the money went this shift...\").",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=semantic&m=dry_end_usd&compare=prev",
+    "status": "complete",
+    "sections_match": [
+     "^Dry-end rejects, priced this week: \\*\\*\\$[0-9,]+\\*\\* · the week before: \\$[0-9,]+"
+    ]
+   }
+  },
+  {
+   "id": "money-threshold-more-than-500-refused-with-its-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what is costing us more than $500 this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 2): a threshold or a value compared said with 'than' is refused with main's reason, the semantic model's, never the generic money refusal 66be16d gave ('Dollars come with where the money went...'). 'Than' is no longer read as a comparison of windows.",
+   "expect": {
+    "raises": "^'than' compares with another value, excludes one or names a threshold, which the semantic model does not read"
+   }
+  },
+  {
+   "id": "money-threshold-trim-more-than-shear-refused-with-its-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "is trim costing us more than shear this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 2): a threshold or a value compared said with 'than' is refused with main's reason, the semantic model's, never the generic money refusal 66be16d gave ('Dollars come with where the money went...'). 'Than' is no longer read as a comparison of windows.",
+   "expect": {
+    "raises": "^'than' compares with another value, excludes one or names a threshold, which the semantic model does not read"
+   }
+  },
+  {
+   "id": "money-adjacent-trim-cost-compared-with-last-week-is-the-semantic-trim",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what does trim cost this week compared with last week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 1 on PR #198 (comment 8296059687, fix 1), found by its question-lab check: the ownership lens (what trim costs) carries no previous window, so it keeps main's comparison words, and main's answer, the semantic model's side trim priced against the week before. 66be16d refused it as a comparison in dollars. Said with 'vs' it stays refused, as on main (money-trim-cost-vs-last-week-refused-ownership).",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=semantic&m=trim_usd&compare=prev",
+    "status": "complete",
+    "sections_match": [
+     "^Side trim, priced this week: \\*\\*\\$[0-9,]+\\*\\* · the week before: \\$[0-9,]+"
+    ]
+   }
+  },
+  {
+   "id": "money-named-month-vs-last-month-refused",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money in september vs last month",
+   "note": "Issue #94, PR 1, the Codex connector's finding on 82018a9 (PR #198): the router took the window's grain from the comparison's own words, so a window named beside it was not checked, and a named month against last month was answered as the month of the selected day against the month before, whatever month was named. The previous window is beside the levers only when the question names no other window, or names one of the same grain with 'this'; a named month stays refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-this-week-vs-last-month-refused-by-the-router",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last month",
+   "note": "Issue #94, PR 1, the Codex connector's finding on 82018a9 (PR #198): the router took the window's grain from the whole question, so the comparison's 'month' made the window September against August, and only the semantic model's reading refused it, with a stop count as its suggestion ('Did you mean stops this week?'). The router reads the window asked apart from the comparison and refuses the pair itself, naming both windows, with the money question that answers. Main refused it with the generic money refusal.",
+   "expect": {
+    "raises": "^'this week' and 'vs last month' are windows of different lengths: ask one window, or one window against the one just before it, as in 'where is the money this week compared with last week'\\.$"
+   }
+  },
+  {
+   "id": "money-against-the-downtime-band-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against the downtime band this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-against-our-downtime-band-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against our 2.5% downtime band this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   },
+   "known_defect": "The runner's unit check (evals/run.py asked_unit_failures) reads the band's '2.5%' as a percent asked for and fails a headline that leads with dollars; main answers this question with the same card (/corr/1/week/2026-09-14?measure=money, $15,191 above standard) and fails the same check. A defect of the check, not of the answer: the URL and the headline are main's."
+  },
+  {
+   "id": "money-against-the-owners-bands-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money against the owner's bands this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-relative-to-normal-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us relative to normal this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-against-goal-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us against goal this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-compared-to-expected-is-the-levers",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us compared to expected this week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 1): the wider comparison words may only add the previous-window card. Here the base is a standard, not a previous window, so the question takes main's path: the week's levers, as main answers it (every money card carries the previous week beside its levers). 1dea9c7 refused it with the generic money refusal.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-week-prior-is-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where's the money this week compared with the week prior",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198 (fix 1): 'the week prior' is the previous week, read as a previous window as 'the week before' is, so it gets the previous-window card (scope item 2). 1dea9c7 refused it; main answered the week's levers with no previous week anywhere.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · ",
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$",
+     "^Week 2026-09-14 to 2026-09-18 \\(Mon-Fri\\), all shifts, versus Week 2026-09-07 to 2026-09-11 \\(Mon-Fri\\)\\. Window coverage: complete; previous complete\\.$"
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-week-before-last-is-not-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the week before last",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198: 'the week before last' is two weeks back, not the previous window, so it is not read as one: the question takes main's path (the week's levers, as main answers it), never this week against last week called the week before last.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^\\*\\*\\$[0-9,]+\\*\\* above standard across 6 levers · "
+    ]
+   }
+  },
+  {
+   "id": "money-vs-the-same-week-last-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the same week last year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-against-last-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week against last year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-2025-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with 2025",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'2025' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-the-last-4-weeks-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the last 4 weeks",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'last 4 weeks' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-relative-to-the-trailing-year-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week relative to the trailing year",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'trailing year' is not a window the semantic model reads"
+   }
+  },
+  {
+   "id": "money-vs-the-average-week-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week compared with the average week",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'average' asks for a statistic the semantic model does not define"
+   }
+  },
+  {
+   "id": "money-vs-the-other-shifts-keeps-mains-reason",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "shift",
+   "shift": 2,
+   "period": "week",
+   "question": "where is the money this week compared with the other shifts",
+   "note": "Issue #94, PR 1, the coordinator's fix round 2 on PR #198 (comment 8298926125, fix 2): the comparison's base is not a previous window the money card reads, so the question takes main's path with main's refusal reason. 1dea9c7 gave the generic money refusal ('Dollars come with where the money went...') before the semantic reading could say why.",
+   "expect": {
+    "raises": "^'other shifts' names a shift the router does not read"
+   }
+  },
+  {
+   "id": "money-ytd-vs-last-year-refused-by-name",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "what's costing us the most year to date compared with last year",
+   "note": "Issue #94, PR 1, fix round 2 on PR #198 (fix 2) and scope item 3: the money levers asked over the year to date are refused by name, the year to date not yet priced, whatever else the question holds. Main gave \"'last year' is not a window...\"; 1dea9c7 the generic money refusal.",
+   "expect": {
+    "raises": "^The money levers are not priced over the year to date yet: .* Ask 'where is the money this week' or 'where is the money this period'\\.$"
+   }
+  },
+  {
+   "id": "money-vs-the-week-before-last-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs the week before last",
+   "note": "Issue #94, PR 1, the Codex connector's finding on 1dea9c7 (PR #198): VS_PREVIOUS read 'vs the week before' and left 'last', so the week before last (31 Aug to 4 Sep) was answered with the week before (7 to 11 Sep) beside the levers. 'The week before last' is two weeks back, never read as the previous window, so the question takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-on-a-weekday-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money on Monday this week vs last week",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a weekday (Monday), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-on-a-date-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last week on the 10th",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a date (the 10th), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-in-the-morning-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last week in the morning",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a part of the day (the morning), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-on-a-day-vs-last-week-under-month-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "where's the money on 9/15 vs last week",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a date (9/15), with the Period control on Month, and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-for-the-week-vs-last-week-is-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where's the money for the week versus last week",
+   "note": "Issue #94, PR 1, a guard beside the Codex connector's finding on aa34c8f (PR #198): 'the week' is the window asked, of the comparison's grain, so the question names no other time and gets the previous-window card (scope item 2). Main refused it.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$"
     ]
    }
   }

@@ -2,12 +2,14 @@
 """Write evals/client_money.json: the client formula's figures for one shift (issue #31b).
 
 The card re-prices a dollar in the browser (src/investigator/web/money.js) from the quantities a tool returned at
-the server's rates. This file holds one such case: get_shift_dollars for shift 2 on 2026-09-14 at the post's rates
-(`input`, the quantities the card holds) and what money.js makes of it at other rates (`output`). Three checks hold
-the loop shut:
+the server's rates. This file holds two such cases: get_shift_dollars for shift 2 on 2026-09-14 at the post's rates
+(`input`, the quantities the card holds) and what money.js makes of it at other rates (`output`), and, under
+`opportunities`, get_opportunities over that week for shift 2, with the previous week beside each lever (issue #94). Three
+checks hold the loop shut:
 
-- evals/make_value_goldens.py turns `output` into the value case value-dollars-shift-0914-shift-2-client, so
-  evals/run.py holds the server's own get_shift_dollars at those rates to the client's figures, field for field;
+- evals/make_value_goldens.py turns `output` into the value cases value-dollars-shift-0914-shift-2-client and
+  value-dollars-opportunities-week-0914-shift-2-client, so evals/run.py holds the server's own answers at those rates to
+  the client's figures, field for field;
 - tests/test_ui.cjs holds money.js to `output` from `input`, so a change to the client formula shows;
 - tests/test_money_ui.py holds `input` to the tool as it runs now, so a change to the tool shows.
 
@@ -24,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'evals' / 'client_money.json'
 DAY, SHIFT, RATES = '2026-09-14', 2, 'paper:60,hour:1350.5,margin:35,trim:3.1'
+OPPORTUNITIES_WINDOW = {'period': 'week', 'anchor': DAY}   # issue #94: a window's levers, the previous week beside each
 DROP = ('source_ids',)
 CONTROL = ('control', 'control_note', 'apart')   # each ledger row's control, and where it is shown apart (issue #164)
 
@@ -47,15 +50,33 @@ def tool_input():
     return json.loads(json.dumps(data)), cost_model.client_config()
 
 
-def main():
-    data, cfg = tool_input()
+def opportunities_input():
+    """get_opportunities over the week of 14 Sep for shift 2 at the post's rates (issue #94, PR 1): the levers with the previous
+    week beside each, as the card holds them (record ids and the SQL trace left out)."""
+    from investigator import cost_model
+    from investigator.agent import Agent
+    from investigator.record_store import default_store
+    data = Agent(default_store().day_analysis(DAY))._execute('get_opportunities', {'window': OPPORTUNITIES_WINDOW, 'shift': SHIFT}, {},
+                                                             cost_model.effective())
+    data = {k: v for k, v in data.items() if k != 'trace'}
+    data['rows'] = [{k: v for k, v in row.items() if k not in DROP} for row in data['rows']]
+    return json.loads(json.dumps(data))
+
+
+def reprice(tool, data, cfg):
+    """money.js's figures of `data` at RATES (tests/money_cli.cjs reprice)."""
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
-        json.dump({'cfg': cfg, 'tool': 'get_shift_dollars', 'data': data, 'rates': RATES}, f)
+        json.dump({'cfg': cfg, 'tool': tool, 'data': data, 'rates': RATES}, f)
     try:
-        out = json.loads(subprocess.run(['node', str(ROOT / 'tests' / 'money_cli.cjs'), 'reprice', f.name],
-                                        check=True, capture_output=True, text=True).stdout)
+        return json.loads(subprocess.run(['node', str(ROOT / 'tests' / 'money_cli.cjs'), 'reprice', f.name],
+                                         check=True, capture_output=True, text=True).stdout)
     finally:
         os.unlink(f.name)
+
+
+def main():
+    data, cfg = tool_input()
+    out = reprice('get_shift_dollars', data, cfg)
     keep = ('lever', 'rank', 'quantity', 'paper_usd', 'machine_time_usd', 'usd', 'usd_per_year', 'msf_not_made', 'contribution_usd',
             'contribution_usd_per_year', 'contribution_status', 'usd_basis', 'share_of_window_pct',
             'usd_shown')   # the whole dollars the card prints, allocated so they add up (PR #168)
@@ -68,14 +89,24 @@ def main():
               # the whole dollars the card prints (PR #168): each adds up, and the client allocates them as the server does
               'total_usd_shown', 'total_paper_usd_shown', 'total_machine_time_usd_shown', 'at_standard_usd_shown', 'all_in_usd_shown',
               'ptd_usd_shown', 'total_contribution_usd_shown')
+    # the previous window beside a window's levers (issue #94, PR 1): each lever there and the change, the card's total the same
+    previous = ('previous_usd', 'previous_usd_shown', 'change_usd', 'change_usd_shown')
+    previous_totals = ('previous_total_usd', 'previous_total_usd_shown', 'change_total_usd_shown', 'previous_controllable_usd_shown',
+                       'change_controllable_usd_shown', 'controllable_usd', 'controllable_usd_shown', 'controllable_usd_per_year')
+    opp = opportunities_input()
+    opp_out = reprice('get_opportunities', opp, cfg)
     doc = {'about': __doc__.strip().splitlines()[0] + ' GENERATED by evals/make_client_money.py; do not edit by hand.',
            'day': DAY, 'shift': SHIFT, 'rates': RATES, 'cfg': cfg, 'input': data,
            # a lever's control (side trim, schedule-driven: issue #135) and a row's place apart (issue #164) ride on the
            # rows that carry them, so the client keeping them through a re-price is held too
            'output': {'rows': [{**{k: r[k] for k in keep}, **{k: r[k] for k in CONTROL if k in r}} for r in out['rows']],
-                      **{k: out[k] for k in totals}}}
+                      **{k: out[k] for k in totals}},
+           'opportunities': {'window': OPPORTUNITIES_WINDOW, 'shift': SHIFT, 'input': opp,
+                             'output': {'rows': [{**{k: r[k] for k in keep}, **{k: r[k] for k in CONTROL if k in r},
+                                                  **{k: r[k] for k in previous if k in r}} for r in opp_out['rows']],
+                                        **{k: opp_out[k] for k in totals + previous_totals}}}}
     OUT.write_text(json.dumps(doc, indent=1) + '\n')
-    print(f'wrote {OUT.relative_to(ROOT)}: {len(out["rows"])} rows at {RATES}')
+    print(f'wrote {OUT.relative_to(ROOT)}: {len(out["rows"])} rows of get_shift_dollars and {len(opp_out["rows"])} of get_opportunities at {RATES}')
     return 0
 
 

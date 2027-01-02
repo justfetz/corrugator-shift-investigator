@@ -1559,6 +1559,53 @@ def ownership_totals_shown(data, rows, dry, whole):
     return data
 
 
+def signed_money(value):
+    """A change in whole dollars as a card prints it: "+$504", "-$20" ("+$0" for none). web/money.js signedMoney is this."""
+    return ('+' if value >= 0 else '-') + f'${abs(value):,.0f}'
+
+
+def previous_beside(store, current, shift, rates, rows, lens):
+    """The previous window of the same grain and shift scope beside a window's levers (issue #94, PR 1): each lever's dollars
+    above standard there, in cents (`previous_usd`) and in the whole dollars it prints (`previous_usd_shown`, its cells' added up,
+    PR #168), and the change from it (`change_usd`, `change_usd_shown`); the card's total and its controllable levers the same. A
+    previous window outside the records has none of them: each is None, which the card reads "previous unavailable", never zero
+    (shapes.review_previous's rule). The previous window is priced on its own cells, as the window is, and never annualized (the
+    owner's call 3 on issue #164: a yearly figure comes only from period to date). `previous_terms` and `previous_display_terms`
+    re-derive it all at a visitor's rates (web/money.js). Returns the envelope's fields and the trace of the previous cells."""
+    previous = store._previous(current)
+    levers = [r for r in rows if not r.get('apart')]
+    controllable = [r for r in levers if r.get('control') == 'controllable']
+    now_days = current['production_days_observed']
+    out = {'previous_window': previous, 'production_days_current': now_days, 'production_days_previous': None,
+           'equal_production_days': None, 'previous_total_usd': None, 'previous_total_usd_shown': None, 'change_total_usd_shown': None,
+           'previous_controllable_usd_shown': None, 'change_controllable_usd_shown': None}
+    if previous['coverage'] == 'unavailable':
+        for r in levers:
+            r.update(previous_usd=None, previous_usd_shown=None, change_usd=None, change_usd_shown=None, previous_terms=None)
+        return out, {'sql': [], 'parameters': []}
+    cells, _, trace = ledger_cells(store, previous['start'], previous['end'], shift)
+    s = ledger_sums(cells, rates)
+    terms = display_terms(cells, rates)
+    w = whole_dollars(terms, rates)
+    for r in levers:
+        key = r['key']
+        p = price(LEVER_KIND[key], s['over'][key], rates)
+        r['previous_terms'] = {'kind': LEVER_KIND[key], 'quantity': s['over'][key], **({'trim_cells': s['trim_cells']} if key == 'trim' else {})}
+        r['previous_usd'] = p['usd']
+        r['previous_usd_shown'] = w['levers'][key]
+        r['change_usd'] = round(r['usd'] - p['usd'], 2)
+        r['change_usd_shown'] = r['usd_shown'] - w['levers'][key]
+    before = previous['production_days_observed']
+    out.update({'production_days_previous': before, 'equal_production_days': now_days == before,
+                # the levers in their ranked order, added left to right (_add), as web/money.js re-derives them
+                'previous_total_usd': round(_add(r['previous_usd'] for r in levers), 2), 'previous_total_usd_shown': w['total'],
+                'change_total_usd_shown': sum(r['usd_shown'] for r in levers) - w['total'],
+                'previous_controllable_usd_shown': sum(r['previous_usd_shown'] for r in controllable),
+                'change_controllable_usd_shown': sum(r['change_usd_shown'] for r in controllable),
+                'previous_display_terms': terms})
+    return out, trace
+
+
 def opportunities(store, window, shift, rates, lens='all'):
     """`get_opportunities`: a window on the ledger (issue #164), its levers ranked by dollars, each its gap to its band,
     marked controllable or schedule-driven (issue #101), with its owner role and where to look; the cost at standard,
@@ -1608,6 +1655,10 @@ def opportunities(store, window, shift, rates, lens='all'):
         rows = rank_ledger(rows, lens)
         totals = attach_shown(ledger_totals(rows), rows, whole)
     controllable = [r for r in rows if r.get('control') == 'controllable' and not r.get('apart') and lens != 'ownership']
+    # the previous window beside every lever (issue #94, PR 1); the ownership lens's lines are the waste recorded, not the
+    # levers, and carry none yet (a comparison asked of it is refused by the router)
+    beside, prior_trace = ({'previous_window': None}, {'sql': [], 'parameters': []}) if lens == 'ownership' else \
+        previous_beside(store, current, shift, rates, rows, lens)
     coverage = current['coverage']
     notes = {'all': LEDGER_NOTE,
              'supervisor': 'The supervisor lens: the controllable levers ranked, each its gap to its band; side trim is schedule-driven and '
@@ -1619,11 +1670,12 @@ def opportunities(store, window, shift, rates, lens='all'):
                            'yearly figure is this period\'s rate, period-to-date dollars per production day x the post\'s production days a year. '
                            'For all shifts it is each shift\'s period-to-date rate added up, so the shifts\' yearly figures add to it; a line '
                            'the period to date holds still shows when the window holds none of it.')}[lens]
-    data = {'tool': 'get_opportunities', 'window': current, 'previous_window': None, 'shift': shift, 'lens': lens,
+    data = {'tool': 'get_opportunities', 'window': current, 'shift': shift, 'lens': lens,
             'dataset_version': store.content_hash, 'rows': rows, 'coverage': 'complete' if coverage == 'complete' else coverage,
             'excluded_records': [], 'source_rows': {'shifts': s['cells'], 'runs': s['runs']},
-            'trace': {'sql': ';\n'.join(trace['sql'] + ptd_trace['sql']), 'parameters': trace['parameters'] + ptd_trace['parameters'],
-                      'elapsed_ms': 0.0},
+            'trace': {'sql': ';\n'.join(trace['sql'] + ptd_trace['sql'] + prior_trace['sql']),
+                      'parameters': trace['parameters'] + ptd_trace['parameters'] + prior_trace['parameters'], 'elapsed_ms': 0.0},
+            **beside,
             'gross_sqft': s['gross'], 'scheduled_minutes': s['scheduled'], **totals, **group,
             # the controllable levers in their ranked order, added left to right (_add) as web/money.js re-derives them
             'controllable_levers': len(controllable), 'controllable_usd': round(_add(r['usd'] or 0 for r in controllable), 2),

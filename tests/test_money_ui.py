@@ -119,6 +119,14 @@ def test_the_models_never_see_the_terms(bench):
     assert 'price_terms' in step['data']['rows'][0]
     assert 'price_terms' not in evidence_packet([step])[0]['rows'][0]
     assert 'price_terms' not in compact_result(step)['data']['rows'][0]
+    # issue #94: the previous window's rate-free terms stay on the card too
+    result, _ = bench.answer_url('/corr/1/week/2026-09-14/shift/2?measure=money')
+    step = result['trace'][0]
+    assert step['tool'] == 'get_opportunities' and 'previous_terms' in step['data']['rows'][0] and 'previous_display_terms' in step['data']
+    assert 'previous_terms' not in evidence_packet([step])[0]['rows'][0]
+    assert 'previous_terms' not in compact_result(step)['data']['rows'][0] and 'previous_display_terms' not in compact_result(step)['data']
+    from investigator.agent import planner_view
+    assert 'previous_display_terms' not in planner_view(step)['data']
 
 
 def test_the_client_money_golden_holds_the_tool_as_it_runs_now():
@@ -131,6 +139,14 @@ def test_the_client_money_golden_holds_the_tool_as_it_runs_now():
     data['rows'] = [{k: v for k, v in r.items() if k != 'source_ids'} for r in data['rows']]
     assert json.loads(json.dumps(data)) == doc['input'], 'run python3 evals/make_client_money.py, then evals/make_value_goldens.py'
     assert doc['cfg'] == cost_model.client_config()
+    # issue #94: a window's levers with the previous week beside each (get_opportunities), the second case the file holds
+    block = doc['opportunities']
+    data = Agent(default_store().day_analysis(doc['day']))._execute('get_opportunities', {'window': block['window'], 'shift': block['shift']},
+                                                                    {}, cost_model.effective())
+    data = {k: v for k, v in data.items() if k != 'trace'}
+    data['rows'] = [{k: v for k, v in r.items() if k != 'source_ids'} for r in data['rows']]
+    assert json.loads(json.dumps(data)) == block['input'], 'run python3 evals/make_client_money.py, then evals/make_value_goldens.py'
+    assert all(r['previous_usd_shown'] is not None for r in block['input']['rows'] if not r.get('apart'))
 
 
 PARITY_URLS = ('/corr/1/day/2026-09-14/shift/2?measure=dollars', '/corr/1/day/2026-08-03/shift/3?measure=dollars',
@@ -170,7 +186,12 @@ PARITY_URLS = ('/corr/1/day/2026-09-14/shift/2?measure=dollars', '/corr/1/day/20
                '/corr/1/day/2026-06-19?measure=dollars',
                # the review of 2510d38 on PR #168, item 1: the all-shifts yearly figures are the shifts' own added up, lever by
                # lever and line by line (the week of 7 Sep, and 7 Sep under the ownership lens)
-               '/corr/1/week/2026-09-07?measure=money', '/corr/1/day/2026-09-07?measure=money&lens=ownership')
+               '/corr/1/week/2026-09-07?measure=money', '/corr/1/day/2026-09-07?measure=money&lens=ownership',
+               # issue #94, PR 1: the previous window beside every lever (its figure and the change, the card's total and its
+               # controllable levers): a 4-4-5 period for one shift, the supervisor lens over a week, and the records' first week,
+               # whose previous week is outside the records ("previous unavailable")
+               '/corr/1/period/2026-09-14/shift/2?measure=money', '/corr/1/week/2026-09-14?measure=money&lens=supervisor',
+               '/corr/1/day/2025-01-01?measure=money&window=week')
 PARITY_RATES = ('paper:60,hour:1350.5,margin:35,trim:3.1', 'paper:41.37,hour:5000', 'margin:12.5,trim:4', 'trim:2.5',
                 'hour:1', 'paper:99999.99,margin:0.01')
 

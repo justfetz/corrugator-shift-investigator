@@ -1417,6 +1417,44 @@ def opportunities_case(plain, id, period, anchor, shift=None, rates_text=None, *
                 day=day, note=note, rates=rates_text)
 
 
+def previous_case(plain, id, period, anchor, shift=None, rates_text=None, *, day="2026-09-14", note="", lens=None):
+    """The previous window beside get_opportunities' levers (issue #94, PR 1), by hand: the window of the same grain just before
+    the asked one (this script's own calendar), its cells on the ledger as the window's are, each lever's dollars above standard
+    there (the cents, and the whole dollars its cells print, each cell its own root) and the change from the window's own printed
+    dollars; the card's total, and its controllable levers, the same. A previous window outside the records has none of them
+    (None, never zero). Nothing here is annualized: a yearly figure comes only from period to date (the owner's call 3 on #164)."""
+    rates = rates_of(rates_text)
+    span = window(period, anchor)
+    before = previous(period, *span)
+    scope = [shift] if shift else [1, 2, 3]
+    w = whole_by_hand(cells_in(plain, *span), scope, rates)   # the window's printed dollars, the change's other side
+    q = lambda k: 0.01 if k in MINUTE_LEVERS else 0.1
+    values, totals = {}, {}
+    if plain.coverage(*before) == "unavailable":
+        for k in LEVERS:
+            values[f"rows:lever={lever_label(k, rates[3])}"] = {k2: exact(None) for k2 in ("previous_usd", "previous_usd_shown", "change_usd", "change_usd_shown")}
+        totals = {k2: exact(None) for k2 in ("previous_total_usd", "previous_total_usd_shown", "change_total_usd_shown", "production_days_previous")}
+    else:
+        s = ledger_of(cells_in(plain, *before, shift), rates[3])
+        pw = whole_by_hand(cells_in(plain, *before), scope, rates)
+        now = ledger_of(cells_in(plain, *span, shift), rates[3])
+        for k in LEVERS:
+            e = money(LEVER_KIND[k], s["over"][k], None, None, rates, q(k))
+            usd_now = money(LEVER_KIND[k], now["over"][k], now["gross"], now["scheduled"], rates, q(k))["usd"][0]
+            values[f"rows:lever={lever_label(k, rates[3])}"] = {
+                "previous_usd": [round(e["usd"][0], 6), e["usd"][1]], "previous_usd_shown": exact(pw["levers"][k]),
+                "change_usd": [round(usd_now - e["usd"][0], 6), 2 * e["usd"][1]], "change_usd_shown": exact(w["levers"][k] - pw["levers"][k])}
+        mine = [k for k in LEVERS if k != "trim"]   # the controllable levers: every lever but side trim (schedule-driven)
+        totals = {"previous_total_usd": [round(sum(round(money(LEVER_KIND[k], s["over"][k], None, None, rates)["usd"][0], 2) for k in LEVERS), 6), 0.011 * len(LEVERS)],
+                  "previous_total_usd_shown": exact(pw["total"]), "change_total_usd_shown": exact(w["total"] - pw["total"]),
+                  "previous_controllable_usd_shown": exact(sum(pw["levers"][k] for k in mine)),
+                  "change_controllable_usd_shown": exact(sum(w["levers"][k] - pw["levers"][k] for k in mine)),
+                  "production_days_previous": exact(len({d for d in weekdays(*before) if d in plain.days}))}
+    values["$"] = totals
+    arguments = {"window": {"period": period, "anchor": anchor}, "shift": shift, **({"lens": lens} if lens else {})}
+    return case(id, "get_opportunities", arguments, {"coverage": plain.coverage(*span), "values": values}, day=day, note=note, rates=rates_text)
+
+
 def waste_total(plain, span, shift, rates):
     """The waste breakdown's total in dollars, by hand: every line it lists priced as the breakdown prices it
     (waste_dollars_case), added up, but the dry-end total (the sum of its five families, already counted) and the bale
@@ -1778,6 +1816,22 @@ def client_case():
                      "trim target; the server's own answer at those rates must give the same figures, field for field.")
 
 
+def client_opportunities_case():
+    """get_opportunities at other rates held to the client formula (issue #94, PR 1): money.js's figures of the week of 14 Sep
+    for shift 2, the previous week beside each lever included (evals/client_money.json's `opportunities`, written by
+    evals/make_client_money.py). Every field is exact."""
+    doc = json.loads((ROOT / "evals" / "client_money.json").read_text())
+    block = doc["opportunities"]
+    out = block["output"]
+    values = {f"rows:lever={r['lever']}": {k: exact(v) for k, v in r.items() if k != "lever"} for r in out["rows"]}
+    values["$"] = {k: exact(v) for k, v in out.items() if k != "rows"}
+    return case("value-dollars-opportunities-week-0914-shift-2-client", "get_opportunities", {"window": block["window"], "shift": block["shift"]},
+                {"coverage": "complete", "row_count": len(out["rows"]), "values": values}, day=doc["day"], rates=doc["rates"],
+                note="The card re-prices this week's levers, and the previous week beside each (issue #94), in the browser at paper $60, machine "
+                     "time $1,350.50, a $35 margin and a 3.1% trim target; the server's own answer at those rates must give the same "
+                     "figures, field for field.")
+
+
 def build(data=None):
     data = data or generate()
     plain = Plain(data)
@@ -1947,6 +2001,21 @@ def build(data=None):
                                     note="Issue #164, finding 7: shift 1's levers over September and their dollars a year at shift 1's own "
                                          "period-to-date rate (the 4-4-5 period containing 30 September, read with the period before it while it "
                                          "holds fewer than five production days), never the window scaled to a whole machine-year."))
+    # Issue #94, PR 1: the previous window of the same grain and shift scope beside every lever, by hand: its cells on the ledger,
+    # each lever's dollars above standard there and the change, the card's total the same, for a week, a month and a 4-4-5 period,
+    # each shift and all, at the post's rates and at others (the trim target a rate), and the records' first week with none before it.
+    for period, name in (("week", "week-0914"), ("month", "september"), ("fiscal", "p2")):
+        for shift in (None, 1, 2, 3):
+            cases.append(previous_case(plain, f"value-previous-{name}-{'all' if shift is None else f'shift-{shift}'}", period, "2026-09-14", shift,
+                                       note=f"The {'4-4-5 period' if period == 'fiscal' else period} before the one asked, "
+                                            f"{'all shifts' if shift is None else f'shift {shift}'}: each lever's dollars above standard "
+                                            "there and the change, priced on its own cells and never annualized."))
+    cases.append(previous_case(plain, "value-previous-week-0914-shift-2-rates", "week", "2026-09-14", 2, "paper:60,hour:1350.5,margin:35,trim:3.1",
+                               note="At other rates and a 3.1% trim target: the previous week's trim lever is its cells' gaps to the new target."))
+    cases.append(previous_case(plain, "value-previous-september-supervisor", "month", "2026-09-14", lens="supervisor",
+                               note="The supervisor lens keeps its own order and total: the previous total beside its headline is its controllable levers'."))
+    cases.append(previous_case(plain, "value-previous-first-week-unavailable", "week", "2025-01-01", day="2025-01-01",
+                               note="The records' first week: the week before is outside the records, so every previous figure is None, never zero."))
     # the owner's downtime answer (issue #101): a day of all shifts, the flagged maintenance shift, a month with many flags
     cases.append(review_case(plain, "value-review-day-0930", "day", "2026-09-30", day="2026-09-30",
                              note="The golden year's last production day, all shifts: a flagged operator shift (third shift, glue / starch) and its recurrence over the year."))
@@ -1984,6 +2053,7 @@ def build(data=None):
     cases.append(speedvar_case(plain, "value-speedvar-week-0914-shift-3-vs-shift-1", "week", "2026-09-14", 3, "shift", 1,
                                note="Shift 3 against shift 1 over the same week: shift 1's Thursday planned maintenance makes stops an offset; the heavier grade mix of shift 3 is part of its gap."))
     cases.append(client_case())
+    cases.append(client_opportunities_case())
     cases.extend(semantic_cases(plain))   # the semantic model's new combinations (issue #117)
     assert len({c["id"] for c in cases}) == len(cases)
     return {
