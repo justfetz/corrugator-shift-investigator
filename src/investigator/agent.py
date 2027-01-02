@@ -336,6 +336,17 @@ VS_PREVIOUS = (r"\b(?:{words})\s+(?:the\s+)?(?:(?:last|previous|prior|preceding)
                r"|(week|month|period)\s+(?:before|prior)(?!\s+(?:last|that|this)\b))\b")
 VS_WORDS = r"(?:compared?|comparing)\s+(?:with|to|against)|versus|vs\.?|against|than|relative\s+to"
 OVER_ITSELF = r"\b(week|month|period)[- ]over[- ]\1\b"
+# The window a money question asks beside its comparison: the current window of the comparison's grain ("this week", "the current
+# month", "this 4-4-5 period", "the week") ...
+MONEY_GRAIN_WORD = {'week': r"week", 'month': r"month", 'fiscal': r"(?:(?:accounting|fiscal|4-4-5|445)\s+)?period"}
+MONEY_OWN_WINDOW = r"\b(?:this|the|current|our)\s+(?:current\s+)?(?:production\s+)?{grain}\b"
+# ... and any other time it names (the Codex connector's finding on aa34c8f, PR #198): a window's or a day's word, a part of the day, a
+# weekday, a date or a year by its digits, a P-number or a span; a month by its name and an ordinal ("the 10th", "the fourteenth") too
+MONEY_OTHER_TIME = (r"\b(?:days?|daily|weeks?|weekly|weekends?|fortnights?|months?|monthly|periods?|fiscal|accounting|4-4-5|445|"
+                    r"quarters?|quarterly|years?|yearly|annual|ytd|wtd|mtd|ptd|hours?|hourly|today|tonight|tomorrow|yesterday|"
+                    r"mornings?|afternoons?|evenings?|nights?|overnight|since|until|till|through|thru|between|"
+                    r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?s?|p(?:1[0-3]|[1-9]))\b"
+                    r"|\b\d{1,2}(?:st|nd|rd|th)\b|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:19|20)\d{2}\b")
 # The money levers year to date (issue #94, PR 1): the opportunities are not priced over the year to date yet (PR 2 of #94, with
 # #103 and #106), so a question that asks for them is refused by name with money questions that answer, never stop counts.
 MONEY_YTD_TEXT = ("The money levers are not priced over the year to date yet: the opportunities are ranked over a week, a month or a "
@@ -355,14 +366,15 @@ def money_previous_grain(lower):
     if len(set(grains)) != 1 or re.search(MONEY_COMPARED, rest):
         return None
     grain = 'fiscal' if grains[0] == 'period' else grains[0]
-    # The window asked is read apart from the comparison (the Codex connector's finding on PR #198): the rest of the question names no
-    # window, or one of the same grain ("this week compared with last week"); "this week vs last month" would otherwise take the
-    # comparison's month as the window, and a named month, period or date beside it is a window the money route does not read.
-    if re.search(r"\b(" + "|".join(MONTH_NAMES) + r")\b|\bp(1[0-3]|[1-9])\b|\b\d{4}-\d{2}-\d{2}\b|\b(yesterday|today|year|ytd|quarter)\b", rest):
+    # The window asked is read apart from the comparison (the Codex connector's findings on PR #198): the rest of the question names the
+    # current window of the comparison's grain ("this week", "the week") or no window, and no other time. The card answers that one window
+    # whole, so "this week vs last month" (the comparison's month taken as the window), a month, period or date beside it, and a weekday,
+    # a day, a part of the day or a span within it ("on Monday this week vs last week" would drop Monday) keep main's path.
+    left = re.sub(MONEY_OWN_WINDOW.format(grain=MONEY_GRAIN_WORD[grain]), ' ', rest)
+    if (re.search(MONEY_OTHER_TIME, left) or re.search(r"\b(" + "|".join(MONTH_NAMES) + r"|sept)\b", left)
+            or re.search(_SINCE_ORDINAL, left)):
         return None
-    said = {'fiscal' if w in ('period', 'fiscal', 'accounting', '4-4-5', '445') else w
-            for w in re.findall(r"\b(week|month|period|fiscal|accounting|4-4-5|445)s?\b", rest)}
-    return grain if said <= {grain} else None
+    return grain
 
 
 # one window held against the previous window of another grain ("this week vs last month"): refused by the router naming both, with

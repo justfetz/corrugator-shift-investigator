@@ -538,8 +538,9 @@ def test_every_routing_case_records_its_canonical_url_and_the_runner_asserts_it(
     # and "compared to standard" kept the levers) + the coordinator's fix round 1 on PR #198, 10 (money-adjacent questions with a comparison
     # word keep main's answers: the waste breakdown twice, the Pareto, four overviews of a why, a reject's money, the semantic model's dry
     # end and its side trim) + its fix round 2, 8 (a standard, a goal, a normal or an expected beside the money keeps main's levers, 6;
-    # "the week prior" is the previous week, and "the week before last" is not)
-    assert len(routing) == 773 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
+    # "the week prior" is the previous week, and "the week before last" is not) + the Codex connector's finding on aa34c8f, 1 ("for the
+    # week" is the window asked beside the previous week)
+    assert len(routing) == 774 and all(c['expect']['url'].startswith('/corr/1/') for c in routing)
     case = copy.deepcopy(next(c for c in CASES if c['id'] == 'why-slow'))
     outcome, failures, note, _ = golden.run_case(case)
     assert outcome == 'pass' and 'URL' in note and golden.URL_MS[case['id']] > 0, (failures, note)

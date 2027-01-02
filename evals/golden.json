@@ -31596,6 +31596,75 @@
    "expect": {
     "raises": "^Dollars come with where the money went this shift"
    }
+  },
+  {
+   "id": "money-on-a-weekday-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money on Monday this week vs last week",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a weekday (Monday), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-on-a-date-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last week on the 10th",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a date (the 10th), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-in-the-morning-vs-last-week-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where is the money this week vs last week in the morning",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a part of the day (the morning), and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-on-a-day-vs-last-week-under-month-refused-as-on-main",
+   "type": "refusal",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "month",
+   "question": "where's the money on 9/15 vs last week",
+   "note": "Issue #94, PR 1, the Codex connector's finding on aa34c8f (PR #198): the previous week was read beside the levers while the rest of the question named a date (9/15), with the Period control on Month, and the levers' card answered the whole week, dropping it. The comparison may only add the previous window to the window the question asks, so a question that names any other time beside it takes main's path: refused, as on main.",
+   "expect": {
+    "raises": "^Dollars come with where the money went this shift"
+   }
+  },
+  {
+   "id": "money-for-the-week-vs-last-week-is-the-previous-week",
+   "type": "routing",
+   "mode": "offline",
+   "reviewed_by": "owner-pending",
+   "scope": "day",
+   "period": "week",
+   "question": "where's the money for the week versus last week",
+   "note": "Issue #94, PR 1, a guard beside the Codex connector's finding on aa34c8f (PR #198): 'the week' is the window asked, of the comparison's grain, so the question names no other time and gets the previous-window card (scope item 2). Main refused it.",
+   "expect": {
+    "url": "/corr/1/week/2026-09-14?measure=money",
+    "status": "complete",
+    "sections_match": [
+     "^Previous window: \\$[0-9,]+ above standard; this window [+-]\\$[0-9,]+\\.$"
+    ]
+   }
   }
  ]
 }

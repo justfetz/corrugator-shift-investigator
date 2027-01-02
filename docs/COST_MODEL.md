@@ -207,7 +207,9 @@ to ask instead, not answered as the levers alone. The one comparison a money que
 the one asked, of its own grain ("compared with last week", "vs last month", "against the previous period", "month over month",
 issue #94): the levers' card in the window asked, the previous window beside every lever. The window asked is read apart from the
 comparison: "this week compared with last month" is refused naming both windows, with the money question that answers, and a named
-month or period beside it stays refused. Another comparison in dollars ("vs shift 1", "September versus August in dollars") is still
+month or period beside it stays refused. The card answers that one window whole, so the rest of the question may name the window
+asked ("this week", "for the week") and no other time: a weekday, a date, a part of the day or a span beside it ("on Monday this week
+vs last week", "on the 10th", "in the morning") takes main's path too. Another comparison in dollars ("vs shift 1", "September versus August in dollars") is still
 refused. The wider comparison words ("compared", "comparing", "against", "relative to", "week over week") may only add the
 previous-window card: whether a money question is refused is main's test alone (its four words, "compare", "comparison", "versus",
 "vs"), and the one thing that lifts it is a positive read of the comparison's base as the window just before the asked one, of its

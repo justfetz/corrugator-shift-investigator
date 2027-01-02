@@ -201,6 +201,19 @@ def test_the_router_never_holds_a_window_against_the_previous_one_of_another_gra
         agent._parse_request(question, Context(DAY, 2, scope='shift', period='week'))
 
 
+@pytest.mark.parametrize('question', ['where is the money on Monday this week vs last week', 'where is the money on monday vs last week',
+                                      'where is the money this week vs last week on the 10th', "where's the money on 9/15 vs last week",
+                                      'where is the money this week vs last week in the morning',
+                                      "where's the money this week versus last week daily",
+                                      'where are we losing money over the weekend this month versus last month'])
+def test_the_previous_window_never_drops_a_time_the_question_names(question):
+    """The Codex connector's finding on aa34c8f (PR #198): the comparison may only add the previous window to the one window the question
+    asks, so a weekday, a date, a part of the day or any other time named beside it keeps main's path (refused as a comparison in
+    dollars), never the whole window's levers with the time dropped."""
+    with pytest.raises(ValueError, match='^Dollars come with'):
+        parse_request(question, Context(DAY, None, scope='day', period='week'))
+
+
 @pytest.mark.parametrize('question, period', [
     ('How did this week go versus last week in dollars?', 'week'), ('Where are we losing money this month vs last month?', 'month'),
     ('Top 3 opportunities compared with the previous period', 'fiscal'), ('where is the money month over month', 'month'),
