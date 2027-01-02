@@ -42,6 +42,25 @@ function rowsHref(src,part=null,index=null){
  return typeof url==='string'&&/^\/data\/[a-z_]+(\?|$)/.test(url)?url:null;
 }
 function rowsLink(href,label='The rows behind this figure, in the data browser'){ const a=node('a',undefined,'rows-link'); a.href=href; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener'); a.setAttribute('aria-label',label); a.title=label; return a; }
+// A source's table and how many rows its filter selects (issue #95): "stops · 12 rows".
+function rowsCount(src){ return typeof src.count==='number'?` · ${src.count.toLocaleString('en-US')} row${src.count===1?'':'s'}`:''; }
+// The rows behind one figure on the card that is not a sentence (issue #95, #21): a bar of a chart, a row of a table, a
+// KPI tile. A chart or a table carries one address per row (`receipts`, datapages.row_receipts), in its step's order; a
+// re-priced chart keeps that order in `byIndex` (Money.reprice), so each row object is mapped once, before any chart
+// sorts or re-ranks it, and a bar reads its own row's address wherever it is drawn.
+// A row compared with an earlier window also carries that window's address (`previous_receipts`): its previous bar and
+// previous columns open the records of their own figure, never the current window's.
+const ROW_LINKS=new WeakMap(), PREV_LINKS=new WeakMap();
+function linkRows(drawn){
+ const rows=drawn&&(drawn.byIndex||drawn.rows); if(!Array.isArray(rows))return;
+ for(const [key,links] of [['receipts',ROW_LINKS],['previous_receipts',PREV_LINKS]]){ const urls=Array.isArray(drawn[key])?drawn[key]:null; if(!urls||rows.length!==urls.length)continue;
+  rows.forEach((r,i)=>{const href=rowsHref({url:urls[i]});if(href&&r&&typeof r==='object')links.set(r,href);}); }
+}
+function rowHref(row){ return row&&typeof row==='object'?ROW_LINKS.get(row)||null:null; }
+function prevHref(row){ return row&&typeof row==='object'?PREV_LINKS.get(row)||null:null; }
+// A bar's marks inside an SVG link to its rows, opened in a new tab like every rows link; without one, the svg itself.
+function barLink(svg,row,label,previous=false){ const href=previous?prevHref(row):rowHref(row); if(!href)return svg; const what=previous?'the previous window\'s rows behind it':'the rows behind it';
+ const a=svgNode('a',{href,target:'_blank',rel:'noopener',class:previous?'bar-link previous':'bar-link','aria-label':`${label}: ${what}, in the data browser`}); a.append(svgNode('title',{},`${label}: open ${previous?'the previous window\'s':'its'} rows`)); svg.append(a); return a; }
 // The rows behind paragraph i of a card (#151 review). A section the card shows as the server wrote it, in its place,
 // takes the server's own receipt for it (result.receipts: the rows that hold its bold figure). A line the visitor's rates
 // rewrote (Money.repriceSections re-ranks a money tool's lines and renumbers "row N" to the re-ranked rows) takes the
@@ -464,10 +483,10 @@ function barChart(chart,wrap){
  const svg=svgNode('svg',{viewBox:`0 0 ${f.W} ${f.H}`,role:'img','aria-label':`${chart.title||'Shift '+chart.shift} ${chart.unit} chart`});
  xAxis(svg,f.x0,f.x1,f.top,f.top+rows.length*30,max,chart.unit);
  rows.forEach((r,i)=>{const y=f.top+i*30, v=Number(r[chart.y])||0, label=r.weekday?`${r.weekday} ${shortDay(r[chart.x])}`:r[chart.x];
-  labelText(svg,label,f.x0-8,y+19,f.chars);
-  svg.append(barPath(f.x0,y+7,(v/max)*(f.x1-f.x0),16,chart.coverage==='complete'?(chart.unit==='minutes'?'bar cur minutes':'bar cur'):'bar incomplete'));
+  labelText(svg,label,f.x0-8,y+19,f.chars); const g=barLink(svg,r,label);   // the bar and its value open its rows (#95)
+  g.append(barPath(f.x0,y+7,(v/max)*(f.x1-f.x0),16,chart.coverage==='complete'?(chart.unit==='minutes'?'bar cur minutes':'bar cur'):'bar incomplete'));
   const detail=`${label}: ${fmtVal(v,chart.unit)}`+(r.minutes_per_stop!==undefined?`; ${fmtVal(r.minutes,'min')}, ${fmtVal(r.minutes_per_stop,'min/stop')}`:'');
-  const t=svgNode('text',{x:f.x1+8,y:y+19,tabindex:0,'aria-label':detail,class:'val'},fmtVal(v,chart.unit));t.append(svgNode('title',{},detail));svg.append(t);});
+  const t=svgNode('text',{x:f.x1+8,y:y+19,tabindex:0,'aria-label':detail,class:'val'},fmtVal(v,chart.unit));t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg);
 }
 // Wet-end speed: bars with the grade-target mark; long lists show the five best and five worst by % of target.
@@ -487,11 +506,11 @@ function speedChart(chart,wrap){
   rows.forEach((r,i)=>{
    if(i===divider){svg.append(svgNode('text',{x:f.x0,y:f.top+slot*rh+ty,class:'tick'},`… ${all.length-10} more between them …`));slot++;}
    const y=f.top+slot*rh; slot++;
-   labelText(svg,r[chart.x],f.x0-8,y+ty,f.chars);
-   svg.append(barPath(f.x0,y+by,(Number(r[chart.y])/max)*(f.x1-f.x0),bh,chart.coverage==='complete'?'bar cur':'bar incomplete'));
-   if(r.target_fpm){const x=f.x0+r.target_fpm/max*(f.x1-f.x0);svg.append(svgNode('line',{x1:x,x2:x,y1:y+by-3,y2:y+by+bh+3,class:'target'}));}
+   labelText(svg,r[chart.x],f.x0-8,y+ty,f.chars); const g=barLink(svg,r,String(r[chart.x]));
+   g.append(barPath(f.x0,y+by,(Number(r[chart.y])/max)*(f.x1-f.x0),bh,chart.coverage==='complete'?'bar cur':'bar incomplete'));
+   if(r.target_fpm){const x=f.x0+r.target_fpm/max*(f.x1-f.x0);g.append(svgNode('line',{x1:x,x2:x,y1:y+by-3,y2:y+by+bh+3,class:'target'}));}
    const detail=r.target_fpm?`${chart.x==='grade'?r.grade:`${r[chart.x]} / ${r.grade||'grade-weighted'}`}: ${Number(r[chart.y]).toFixed(1)} ft/min; target ${r.target_fpm.toFixed(1)}; ${r.speed_to_target_pct.toFixed(1)}% of target. ${chart.y==='speed_run_fpm'?'Without stops.':'Includes downtime.'}`:`${r[chart.x]}: ${Number(r[chart.y]).toFixed(1)} ${chart.unit}`;
-   const value=svgNode('text',{x:f.x1+8,y:y+ty,tabindex:0,'aria-label':detail,class:'val'},r.target_fpm?`${Number(r[chart.y]).toFixed(1)} / ${r.speed_to_target_pct.toFixed(1)}%`:Number(r[chart.y]).toFixed(1));value.append(svgNode('title',{},detail));svg.append(value);
+   const value=svgNode('text',{x:f.x1+8,y:y+ty,tabindex:0,'aria-label':detail,class:'val'},r.target_fpm?`${Number(r[chart.y]).toFixed(1)} / ${r.speed_to_target_pct.toFixed(1)}%`:Number(r[chart.y]).toFixed(1));value.append(svgNode('title',{},detail));g.append(value);
   });
   box.append(svg);
   if(long){const toggle=node('button',showAll?'Best and worst five':`Show all ${all.length}`,'secondary more');toggle.type='button';toggle.addEventListener('click',()=>{showAll=!showAll;draw();});box.append(toggle);}
@@ -509,11 +528,11 @@ function pairedChart(chart,wrap){
  if(shared!==null)xAxis(svg,f.x0,f.x1,f.top,f.top+rows.length*38,shared,chart.unit);
  rows.forEach((r,i)=>{const y=f.top+i*38, cur=Number(r[chart.y]), prev=r[chart.y2]===null||r[chart.y2]===undefined?null:Number(r[chart.y2]);
   const max=shared??niceCeil(Math.max(Math.abs(cur)||0,Math.abs(prev)||0));
-  labelText(svg,r[chart.x],f.x0-8,y+20,f.chars);
-  svg.append(barPath(f.x0,y+6,(Math.max(0,cur)/max)*(f.x1-f.x0),14,'bar cur'));
-  if(prev!==null)svg.append(barPath(f.x0,y+22,(Math.max(0,prev)/max)*(f.x1-f.x0),8,'bar prev'));
+  labelText(svg,r[chart.x],f.x0-8,y+20,f.chars); const g=barLink(svg,r,String(r[chart.x]));
+  g.append(barPath(f.x0,y+6,(Math.max(0,cur)/max)*(f.x1-f.x0),14,'bar cur'));
+  if(prev!==null)barLink(svg,r,String(r[chart.x]),true).append(barPath(f.x0,y+22,(Math.max(0,prev)/max)*(f.x1-f.x0),8,'bar prev'));   // its own window's rows
   const detail=`${r[chart.x]}: ${fmtVal(cur,unitOf(r))} now; previous ${prev===null?'unavailable':fmtVal(prev,unitOf(r))}`+(r.change?`; ${r.change}`:'');
-  const t=svgNode('text',{x:f.x1+8,y:y+20,tabindex:0,'aria-label':detail,class:'val small'},`${fmtVal(cur,'')} vs ${prev===null?'n/a':fmtVal(prev,'')}${unitShort(unitOf(r))?' '+unitShort(unitOf(r)):''}`);t.append(svgNode('title',{},detail));svg.append(t);});
+  const t=svgNode('text',{x:f.x1+8,y:y+20,tabindex:0,'aria-label':detail,class:'val small'},`${fmtVal(cur,'')} vs ${prev===null?'n/a':fmtVal(prev,'')}${unitShort(unitOf(r))?' '+unitShort(unitOf(r)):''}`);t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg,legend([['cur','current window'],['prev','previous window']]));
 }
 // Pareto: minutes (or stops) by category in the tool's order, the top three in color, share and cumulative share as text.
@@ -523,11 +542,11 @@ function paretoChart(chart,wrap){
  const svg=svgNode('svg',{viewBox:`0 0 ${f.W} ${f.H}`,role:'img','aria-label':chart.title||'downtime Pareto'});
  xAxis(svg,f.x0,f.x1,f.top,f.top+rows.length*36,max,chart.unit);
  rows.forEach((r,i)=>{const y=f.top+i*36, v=Number(r[key])||0, prev=r[prevKey]===null||r[prevKey]===undefined?null:Number(r[prevKey]);
-  labelText(svg,stopLabel(r.category),f.x0-8,y+19,f.chars);
-  svg.append(barPath(f.x0,y+6,(v/max)*(f.x1-f.x0),14,i<3?'bar vital':'bar rest'));
-  if(prev!==null)svg.append(barPath(f.x0,y+22,(prev/max)*(f.x1-f.x0),6,'bar prev'));
+  labelText(svg,stopLabel(r.category),f.x0-8,y+19,f.chars); const g=barLink(svg,r,stopLabel(r.category));
+  g.append(barPath(f.x0,y+6,(v/max)*(f.x1-f.x0),14,i<3?'bar vital':'bar rest'));
+  if(prev!==null)barLink(svg,r,stopLabel(r.category),true).append(barPath(f.x0,y+22,(prev/max)*(f.x1-f.x0),6,'bar prev'));
   const detail=`${stopLabel(r.category)}: ${fmtVal(v,chart.unit)} over ${r.stops} stops, ${r.share_pct}% of the window, cumulative ${r.cumulative_pct}%; previous window ${prev===null?'unavailable':fmtVal(prev,chart.unit)}.`;
-  const t=svgNode('text',{x:f.x1+8,y:y+19,tabindex:0,'aria-label':detail,class:'val'},`${fmtVal(v,'')} · ${Math.round(r.share_pct)}% · cum ${Math.round(r.cumulative_pct)}%`);t.append(svgNode('title',{},detail));svg.append(t);});
+  const t=svgNode('text',{x:f.x1+8,y:y+19,tabindex:0,'aria-label':detail,class:'val'},`${fmtVal(v,'')} · ${Math.round(r.share_pct)}% · cum ${Math.round(r.cumulative_pct)}%`);t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg,legend([['vital','top three'],['rest','the rest'],['prev','previous window']]));
 }
 // The planned stop reads as both its reason and its kind wherever it shows (owner, 2026-11-12), never a bare code.
@@ -580,12 +599,12 @@ function rangeChart(chart,wrap){
  for(const v of [-span,-band,0,band,span]){svg.append(svgNode('line',{x1:x(v),x2:x(v),y1:f.top,y2:yEnd,class:'grid'+(v===0?' base':'')}));
   svg.append(svgNode('text',{x:x(v),y:yEnd+16,'text-anchor':'middle',class:'tick'},`${v>0?'+':''}${v}%`));}
  rows.forEach((r,i)=>{const y=f.top+i*34, v=Number(r[chart.y])||0, inside=Math.abs(v)<=band;
-  labelText(svg,r[chart.x],f.x0-8,y+20,f.chars);
+  labelText(svg,r[chart.x],f.x0-8,y+20,f.chars); const g=barLink(svg,r,String(r[chart.x]));
   const x0=Math.min(x(0),x(v)), w=Math.abs(x(v)-x(0));
-  svg.append(svgNode('rect',{x:x0,y:y+8,width:Math.max(w,2),height:14,rx:3,class:'bar '+(inside?'cur':'out')}));
-  svg.append(svgNode('circle',{cx:x(v),cy:y+15,r:5,class:'dot'+(inside?'':' out')}));
+  g.append(svgNode('rect',{x:x0,y:y+8,width:Math.max(w,2),height:14,rx:3,class:'bar '+(inside?'cur':'out')}));
+  g.append(svgNode('circle',{cx:x(v),cy:y+15,r:5,class:'dot'+(inside?'':' out')}));
   const detail=`${r[chart.x]}: ${r.actual_cuts.toLocaleString()} actual vs ${r.nominal_cuts.toLocaleString()} nominal cuts (${v>0?'+':''}${v.toFixed(2)}%); ${r.over_sheets.toLocaleString()} sheets over, ${r.under_sheets.toLocaleString()} under; ${r.lines_inside_band_pct}% of ${r.lines} lines inside the ±${band}% band.`;
-  const t=svgNode('text',{x:f.x1+8,y:y+20,tabindex:0,'aria-label':detail,class:'val small'},`${v>0?'+':''}${v.toFixed(2)}% · ${Math.round(r.lines_inside_band_pct)}% in band`);t.append(svgNode('title',{},detail));svg.append(t);});
+  const t=svgNode('text',{x:f.x1+8,y:y+20,tabindex:0,'aria-label':detail,class:'val small'},`${v>0?'+':''}${v.toFixed(2)}% · ${Math.round(r.lines_inside_band_pct)}% in band`);t.append(svgNode('title',{},detail));g.append(t);});
  wrap.append(svg,legend([['cur','inside the band'],['out','outside the band'],['band','±'+band+'% band']]),
   node('p',`Actual cuts against nominal cuts, summed per knife over the window. Positive is overrun, negative is underrun. The band is a demo setting; the plant's acceptance range is an open input.`,'muted'));
 }
@@ -600,19 +619,19 @@ function waterfallChart(chart,wrap){
  const svg=svgNode('svg',{viewBox:`0 0 ${f.W} ${f.H}`,role:'img','aria-label':chart.title||'speed gap by contributor'});
  for(const t of [0,.5,1]){const v=lo+(hi-lo)*t, gx=x(v);svg.append(svgNode('line',{x1:gx,x2:gx,y1:f.top,y2:yEnd,class:'grid'}));
   svg.append(svgNode('text',{x:gx,y:yEnd+16,'text-anchor':t===0?'start':t===1?'end':'middle',class:'tick'},fmtTick(Math.round(v*10)/10,chart.unit)));}
- const value=(y,text,detail)=>{const t=svgNode('text',{x:f.x1+8,y:y+21,tabindex:0,'aria-label':detail,class:'val small'},text);t.append(svgNode('title',{},detail));svg.append(t);};
+ const value=(y,text,detail,into=svg)=>{const t=svgNode('text',{x:f.x1+8,y:y+21,tabindex:0,'aria-label':detail,class:'val small'},text);t.append(svgNode('title',{},detail));into.append(t);};
  const level=(i,v,label)=>{const y=f.top+i*rh;labelText(svg,label,f.x0-8,y+21,f.chars);
   svg.append(svgNode('line',{x1:x(v),x2:x(v),y1:y+6,y2:y+rh-6,class:'level'}));svg.append(svgNode('circle',{cx:x(v),cy:y+rh/2,r:4,class:'dot level'}));
   value(y,`${v.toFixed(1)} ft/min`,`${label}: ${v.toFixed(1)} ft/min`);};
  level(0,start,chart.start_label||'Reference speed');
  rows.forEach((r,i)=>{const y=f.top+(i+1)*rh, a=levels[i], b=levels[i+1], g=Number(r[chart.y])||0, loss=g>0;
   svg.append(svgNode('line',{x1:x(a),x2:x(a),y1:y-rh/2+4,y2:y+8,class:'connector'}));
-  labelText(svg,r[chart.x],f.x0-8,y+21,f.chars);
+  labelText(svg,r[chart.x],f.x0-8,y+21,f.chars); const link=barLink(svg,r,String(r[chart.x]));   // a bucket opens its rows (#95)
   const rect=svgNode('rect',{x:Math.min(x(a),x(b)),y:y+9,width:Math.max(Math.abs(x(b)-x(a)),2),height:16,rx:3,class:'bar '+(loss?'loss':'offset')});
   const share=r.share_of_gap_pct===null||r.share_of_gap_pct===undefined?'':` · ${Math.round(r.share_of_gap_pct)}%`;
   const detail=`${r[chart.x]}: ${loss?'−':'+'}${Math.abs(g).toFixed(1)} ft/min${share?`, ${r.share_of_gap_pct}% of the gap`:''}`+(r.top_item?`; largest ${r.top_item}, ${Math.abs(r.top_item_fpm).toFixed(1)} ft/min`:'')+'.';
-  rect.append(svgNode('title',{},detail));svg.append(rect);
-  value(y,`${loss?'−':'+'}${Math.abs(g).toFixed(1)}${share}`,detail);});
+  rect.append(svgNode('title',{},detail));link.append(rect);
+  value(y,`${loss?'−':'+'}${Math.abs(g).toFixed(1)}${share}`,detail,link);});
  svg.append(svgNode('line',{x1:x(levels[levels.length-1]),x2:x(levels[levels.length-1]),y1:f.top+(n-1)*rh-rh/2+4,y2:f.top+(n-1)*rh+8,class:'connector'}));
  level(n-1,end,chart.end_label||'Speed with stops');
  wrap.append(node('p',`${total>=0?'Losses':'Gains'} of ${Math.abs(total).toFixed(1)} ft/min from the reference to the speed with stops. The axis spans the speeds and does not start at zero: the two ends are levels, the bars between them are the buckets.`,'muted'),
@@ -620,6 +639,7 @@ function waterfallChart(chart,wrap){
 }
 function showChart(chart) {
  if(chart.type==='calendar_heatmap')return showHeatmap(chart);
+ linkRows(chart);   // each bar's own rows (#95), mapped before a chart sorts its rows
  const mode=chartUnits(chart);
  if(mode){ const wrap=chartCard(chart.title||'Priced rows',chart.coverage!=='complete'?[{text:'Incomplete data: observed values only.',cls:'warning-note'}]:[]); pricedChart(chart,mode,wrap); const link=queryLink(chart.source_result_id);if(link)wrap.append(link); $('charts').append(wrap); return; }   // #31b: in another unit than its own, a priced chart is ranked bars of that unit
  const rows=chart.rows||[], isSpeed=chart.unit==='ft/min'&&rows.some(r=>r.target_fpm), isPareto=rows.length&&rows[0].cumulative_pct!==undefined, isWaste=rows.length&&rows[0].pct_of_gross!==undefined&&rows[0].category!==undefined;
@@ -654,7 +674,11 @@ function showTable(data){
  const columns=TABLE_COLUMNS[data.title]||Object.keys(data.rows[0]).filter(k=>receipt(k)||!omitted.has(k)&&!Array.isArray(data.rows[0][k]));
  const wrap=node('div',undefined,'table-scroll');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',titles[data.title]||data.title);const table=node('table'),head=node('thead'),tr=node('tr');
  for(const key of columns){const th=node('th',labels[key]||key.replaceAll('_',' '));th.scope='col';tr.append(th);}head.append(tr);table.append(head);const body=node('tbody');
- for(const row of data.rows){const tr=node('tr');for(const key of columns){const value=row[key];tr.append(node('td',value===null?'Unavailable':Array.isArray(value)?value.join(', '):typeof value==='number'?Number.isInteger(value)?String(value):value.toFixed(2):String(value??'')));}body.append(tr);}table.append(body);wrap.append(table);box.append(wrap);const link=queryLink(data.source_result_id);if(link)box.append(link);$('tables').append(box);
+ linkRows(data); const linked=data.rows.some(r=>rowHref(r)||prevHref(r));   // each row's own rows (#95): a trailing cell with its link, and the previous window's
+ if(linked){const th=node('th','');th.scope='col';th.setAttribute('aria-label','Rows');tr.append(th);}
+ for(const row of data.rows){const tr=node('tr');for(const key of columns){const value=row[key];tr.append(node('td',value===null?'Unavailable':Array.isArray(value)?value.join(', '):typeof value==='number'?Number.isInteger(value)?String(value):value.toFixed(2):String(value??'')));}
+  if(linked){const td=node('td',undefined,'rows-cell'),href=rowHref(row),before=prevHref(row);if(href)td.append(rowsLink(href,`The rows behind this row, in the data browser`));
+   if(before){const a=rowsLink(before,`The previous window's rows behind this row's previous columns, in the data browser`);a.className='rows-link previous';td.append(a);}tr.append(td);}body.append(tr);}table.append(body);wrap.append(table);box.append(wrap);const link=queryLink(data.source_result_id);if(link)box.append(link);$('tables').append(box);
 }
 
 // ---- KPI strip: dashboard-style tiles from a get_period_kpis / compare_periods envelope.
@@ -681,18 +705,19 @@ function deltaChip(row,withheld){
  chip.title=change==='neutral'?'A count: context, not a score.':`${change} — ${row.better} is better for ${row.label.toLowerCase()}`;
  return chip;
 }
-function kpiTile(row,withheld,priced=null){   // priced: the tool's tile_money entry for this tile's metric (#31b)
+function kpiTile(row,withheld,priced=null,href=null){   // priced: the tool's tile_money entry for this tile's metric (#31b); href: its rows (#95)
  const tile=node('div',undefined,'tile'+(row.change&&!withheld?' '+row.change:''));
  tile.append(node('div',row.label,'l'));
  const v=node('div',undefined,'v');v.append(node('span',fmtNumber(row.current,row.unit)));const unit=unitShort(row.unit);if(unit&&row.current!==null)v.append(node('small',unit));tile.append(v);
  moneyOnTile(tile,v,`${fmtNumber(row.current,row.unit)}${unit?' '+unit:''}`,priced,'this window');   // #31b: the tile's loss in dollars, $/window and $/yr
  const foot=node('div',undefined,'f');foot.append(deltaChip(row,withheld));
- foot.append(node('span',row.previous===null||row.previous===undefined?'prev unavailable':`prev ${fmtNumber(row.previous,row.unit)}${unit?' '+unit:''}`,'prev'));tile.append(foot);
+ foot.append(node('span',row.previous===null||row.previous===undefined?'prev unavailable':`prev ${fmtNumber(row.previous,row.unit)}${unit?' '+unit:''}`,'prev'));
+ if(href)foot.append(rowsLink(href,`${row.label}: the rows behind this tile, in the data browser`));tile.append(foot);   // the records it counts or sums (#95)
  tile.title=`${row.label}: ${row.unit}. ${row.better==='neutral'?'A count, not a score.':row.better+' is better.'}`;
  return tile;
 }
 function orderedTiles(rows){ const rank=k=>{const i=TILE_PRIORITY.indexOf(k);return i<0?TILE_PRIORITY.length:i;}; return rows.map((r,i)=>[rank(r.metric),i,r]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]); }
-function renderKpiTiles(data,caption){
+function renderKpiTiles(data,caption,src=null){   // src: the step's source (datapages.source), one address per row (#95)
  const box=$('kpis');box.replaceChildren();
  const withheld=data.comparison!=='complete';
  const head=node('div',undefined,'kpis-head');
@@ -701,7 +726,7 @@ function renderKpiTiles(data,caption){
  if(caption)head.append(node('span',caption,'muted mono'));box.append(head);
  if(withheld)box.append(node('p',`Deltas withheld: ${String(data.comparison||'').replace(/^withheld:\s*/,'')||'a window is incomplete or unavailable'}. Missing days are not zero production.`,'warning-note'));
  const grid=node('div',undefined,'kpi-grid');const rows=orderedTiles(data.rows);
- rows.forEach((row,i)=>{const tile=kpiTile(row,withheld,data.coverage==='complete'||data.window&&data.window.coverage==='complete'?tileOf(data,row.metric):null);if(i>=VISIBLE_TILES)tile.className+=' extra';grid.append(tile);});
+ rows.forEach((row,i)=>{const tile=kpiTile(row,withheld,data.coverage==='complete'||data.window&&data.window.coverage==='complete'?tileOf(data,row.metric):null,src?rowsHref(src,'row',data.rows.indexOf(row)):null);if(i>=VISIBLE_TILES)tile.className+=' extra';grid.append(tile);});
  box.append(grid);
  if(rows.length>VISIBLE_TILES){const more=node('button',`Show ${rows.length-VISIBLE_TILES} more`,'secondary more');more.type='button';more.setAttribute('aria-expanded','false');
   more.addEventListener('click',()=>{const open=grid.className.includes('expanded');grid.className=open?'kpi-grid':'kpi-grid expanded';more.setAttribute('aria-expanded',String(!open));more.textContent=open?`Show ${rows.length-VISIBLE_TILES} more`:'Show fewer';});box.append(more);}
@@ -732,7 +757,7 @@ function paintPrimed(){
  if(!primed||openId!==null)return;
  const {entry,question,result}=primed, cfg=costCfg(); $('kpis').replaceChildren();
  const data=cfg&&ratesKey()&&Money.priced(entry.data)?Money.reprice(entry.tool,entry.data,ratesNow(),cfg):entry.data;
- renderKpiTiles(data,`scope tiles · get_period_kpis · ${result.usage.tool_calls} tool call${result.usage.tool_calls===1?'':'s'} · $0 · offline planner`);
+ renderKpiTiles(data,`scope tiles · get_period_kpis · ${result.usage.tool_calls} tool call${result.usage.tool_calls===1?'':'s'} · $0 · offline planner`,entry.source);
  const trail=node('details',undefined,'prime-trail');trail.append(node('summary','How these tiles were produced'));trail.append(node('p',`Offline question: “${question}”, the address ${result.url||''}. The same evidence a typed question gets; ask one for charts and the full trail.`,'muted'));trail.append(traceRow(entry));$('kpis').append(trail);
 }
 async function primeKpis(){
@@ -789,8 +814,8 @@ function queryBox(entry,i){
  if(sql){const copy=node('button','Copy SQL','secondary copy');copy.type='button';copy.dataset.copy=sql;copy.addEventListener('click',()=>copyText(sql,copy));foot.append(copy);}
  const back=node('a','What came back ↓','came-back');back.href=`#step-${i}`;back.title='The full result of this step, below the charts';back.addEventListener('click',()=>revealStep(i));foot.append(back);
  const rows=rowsHref(entry.source);   // the table and filter this step read, in the data browser (#142)
- if(rows){ const a=node('a',`Rows: ${entry.source.table} ↗`,'came-back rows-step'); a.href=rows; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener'); a.title='The rows this query read, with their schema'; foot.append(a); }
- for(const more of (rows&&Array.isArray(entry.source.also)?entry.source.also:[])){ const href=rowsHref(more); if(!href)continue; const a=node('a',`${more.label==='previous window'?'Previous window':'Also'}: ${more.table} ↗`,'came-back rows-step'); a.href=href; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener'); a.title=`The rows this query also read: ${more.label}`; foot.append(a); }   // the comparison window, the shift record of the notes
+ if(rows){ const a=node('a',`Rows: ${entry.source.table}${rowsCount(entry.source)} ↗`,'came-back rows-step'); a.href=rows; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener'); a.title='The rows this query read, with their schema'; foot.append(a); }
+ for(const more of (rows&&Array.isArray(entry.source.also)?entry.source.also:[])){ const href=rowsHref(more); if(!href)continue; const a=node('a',`${more.label==='previous window'?'Previous window':'Also'}: ${more.table}${rowsCount(more)} ↗`,'came-back rows-step'); a.href=href; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener'); a.title=`The rows this query also read: ${more.label}`; foot.append(a); }   // the comparison window, the shift record of the notes
  d.append(foot);
  return d;
 }
@@ -837,19 +862,21 @@ const over=(id,value,...words)=>words.includes((bandOf(id,value)||{}).word);
 function shiftTiles(entry,result,prefix){
  const r=entry.data.rows[0], incomplete=entry.data.coverage!=='complete', who=prefix?`${entry.data.shift?'Shift '+entry.data.shift:result.period_label} · `:'';
  const n=(v,places)=>Number(v).toLocaleString(undefined,{minimumFractionDigits:places,maximumFractionDigits:places});
- for(const [label,value,unit,places,sub,bad,title,metric] of [
+ const src=entry.source, tiles=src&&src.tiles;   // each tile's own records (#95); a corrupt day's open the step's rows
+ for(const [label,value,unit,places,sub,bad,title,metric,field=metric] of [
   ['Speed',r.observed_shift_fpm,'ft/min',1,`${n(r.speed_to_target_pct,1)}% of target`,r.speed_to_target_pct<100,'Lineal feet / sum(grade target ft/min × elapsed minutes) × 100. Includes downtime; weighted by grade duration.','observed_shift_fpm'],
   ['Maintenance',r.maintenance_pct,'%',2,r.maintenance_band_text||standard('maintenance',r.maintenance_pct),r.maintenance_band?r.maintenance_band==='flag':over('maintenance',r.maintenance_pct,'flag'),undefined,'maintenance_pct'],
   ['Operator',r.operator_pct,'%',2,r.operator_band_text||standard('operator',r.operator_pct),r.operator_band?r.operator_band==='flag':over('operator',r.operator_pct,'flag'),undefined,'operator_pct'],
   // the owner's bands ride on the row (issue #101): dry-end waste is a percent of the yield after trim and shear
   ['Dry-end waste',r.dry_end_pct,'%',2,'of yield'+((r.dry_end_band_text||standard('dry_end',r.dry_end_pct))?` · ${r.dry_end_band_text||standard('dry_end',r.dry_end_pct)}`:''),r.dry_end_band?['over target','flag'].includes(r.dry_end_band):over('dry_end',r.dry_end_pct,'over target','flag'),undefined,'dry_end_pct'],
   ['Trim',r.trim_pct,'%',2,`shear ${n(r.shear_pct,2)}%`+(r.trim_band_text?` · ${r.trim_band_text}`:''),r.trim_band==='flag',undefined,'trim_pct'],
-  ['Setups',r.valid_setups,'',0,`${n(r.paper_changes,0)} paper changes`,false,'Dry-end setups; paper changes are the count of distinct wet-end runs, as defined by the plant expert.'],
-  ['Throughput',r.throughput_in,'in',1,`${n(r.lineal_per_setup,0)} ft / setup`,false]]){
+  ['Setups',r.valid_setups,'',0,`${n(r.paper_changes,0)} paper changes`,false,'Dry-end setups; paper changes are the count of distinct wet-end runs, as defined by the plant expert.',undefined,'valid_setups'],
+  ['Throughput',r.throughput_in,'in',1,`${n(r.lineal_per_setup,0)} ft / setup`,false,undefined,undefined,'throughput_in']]){
   const card=node('div',undefined,'metric'+(bad||incomplete?' warning':''));card.append(node('div',who+label,'label'));if(title)card.title=title;
   const v=node('div',undefined,'value');v.append(node('span',incomplete?'Incomplete':n(value,places)));if(unit&&!incomplete)v.append(node('small',unit));card.append(v);
   card.append(node('div',incomplete?`${entry.data.excluded_records?.length||'Missing/invalid'} excluded record(s)`:sub,'sub'+(bad||incomplete?' flag':'')));
   if(!incomplete&&metric&&entry.tool!=='get_period_report'){ const line=node('div','','usd'); card.append(line); tileSlots.push({card,v,kids:[...v.children],line,metric,native:`${n(value,places)}${unit?' '+unit:''}`,day:entry.data.production_day,shift:entry.data.shift}); }   // #31b: $/shift and $/yr once the money answer lands (a report's row is a whole window, priced in its panel)
+  const href=rowsHref(tiles&&typeof tiles[field]==='string'?{url:tiles[field]}:src); if(href)card.append(rowsLink(href,`${label}: the rows behind this tile, in the data browser`));   // last, after its money line
   $('metrics').append(card);
  }
 }
@@ -858,7 +885,7 @@ function showResult(result) {   // result: at the rates in force (#31b); its tra
  for(const id of ['heatmaps','kpis','tables','charts','metrics','trace'])$(id).replaceChildren();   // the open card shows one answer's evidence
  renderQueries(result);   // the query box: first below the title line, built in the first paint (#40)
  const kpiEntry=result.trace.find(e=>e.ok&&(e.tool==='get_period_kpis'||e.tool==='compare_periods'));
- if(kpiEntry)renderKpiTiles(kpiEntry.data,`${kpiEntry.tool} · this question`);
+ if(kpiEntry)renderKpiTiles(kpiEntry.data,`${kpiEntry.tool} · this question`,kpiEntry.source);
  const shiftKpis=result.trace.filter(e=>e.ok&&(e.tool==='get_shift_kpis'||e.tool==='get_shift_overview'||e.tool==='get_period_report'));
  for(const entry of shiftKpis)shiftTiles(entry,result,shiftKpis.length>1);
  for(const table of result.tables||[])showTable(table);
@@ -1093,10 +1120,10 @@ function moneyBars(rows,mode,yearly,wide=false){
  const svg=svgNode('svg',{viewBox:`0 0 ${f.W} ${f.H}`,role:'img','aria-label':`levers ranked by ${UNIT_WORDS[mode]}`});
  xAxis(svg,f.x0,f.x1,f.top,f.top+rows.length*28,max,mode,mode==='usd'?v=>Money.short(v):undefined);
  rows.forEach((r,i)=>{ const y=f.top+i*28, v=Number(unitValue(r,mode,yearly))||0;
-  labelText(svg,r.name,f.x0-8,y+18,f.chars);
-  svg.append(barPath(f.x0,y+6,(v/max)*(f.x1-f.x0),15,r.apart?'bar priced apart':'bar priced'));
+  labelText(svg,r.name,f.x0-8,y+18,f.chars); const g=barLink(svg,Array.isArray(r.rows)&&r.rows.length===1?r.rows[0]:null,r.name);   // a priced chart's bar opens its row's rows (#95)
+  g.append(barPath(f.x0,y+6,(v/max)*(f.x1-f.x0),15,r.apart?'bar priced apart':'bar priced'));
   const detail=[`${r.name}: ${Money.money(r.usd)}${r.year!==null&&r.year!==undefined?` · ${Money.money(r.year)}/yr at this period's rate`:''}${r.minutes?` · ${Money.fmt(r.minutes,1)} machine min`:''}${r.apart?` · shown apart: ${r.apart}`:r.control?` · ${r.control}`:''}`,rowFormula(r),rowRecords(r)].filter(Boolean).join('. ')+'.';
-  const t=svgNode('text',{x:f.x1+8,y:y+18,tabindex:0,'aria-label':detail,class:'val'},unitLabel(r,mode,yearly)); t.append(svgNode('title',{},detail)); svg.append(t); });
+  const t=svgNode('text',{x:f.x1+8,y:y+18,tabindex:0,'aria-label':detail,class:'val'},unitLabel(r,mode,yearly)); t.append(svgNode('title',{},detail)); g.append(t); });
  return svg;
 }
 function moneyTable(rows,f){

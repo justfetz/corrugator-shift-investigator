@@ -23,6 +23,7 @@ import io
 import json
 import math
 import re
+import threading
 import time
 from urllib.parse import parse_qsl, quote
 
@@ -813,6 +814,36 @@ def _review_row(row, entry):
     return 'stops', {k: _stop_value(k, row[k]) for k in ('kind', 'reason') if row.get(k)}
 
 
+# The records behind a KPI tile (issue #95), by its metric (record_store._kpis): a count or a sum opens the records it counts
+# or sums, and a ratio whose two terms are columns of one table opens that table (speed without stops, trim, shear and dry-end
+# waste, per setup, per paper change, per production day: the setups hold both). A ratio across tables opens the records of
+# its numerator (downtime and a stop kind's % of the scheduled minutes, a reject family's % of the yield); the shift rows it
+# is divided by are the step's own rows. The unexplained remainder is every waste line at once, so it keeps the shift rows.
+# The period tools read the records as generated, which is exactly what these tables hold.
+_FAMILY = lambda family: ('rejects', {'family': family, 'counted_in': 'dry_end'})
+KPI_RECORDS = {
+    'volume_msf': ('setups', {}), 'lineal_ft': ('setups', {}), 'msf_per_day': ('setups', {}), 'speed_run_fpm': ('setups', {}),
+    'trim_pct': ('setups', {}), 'shear_pct': ('setups', {}), 'dry_end_pct': ('setups', {}), 'setups': ('setups', {}),
+    'paper_changes': ('setups', {}), 'lineal_per_setup': ('setups', {}), 'lineal_per_paper_change': ('setups', {}),
+    'speed_all_fpm': ('shifts', {}), 'bale_pct': ('shifts', {}), 'bale_msf': ('shifts', {}),
+    'downtime_pct': ('stops', {}), 'downtime_minutes': ('stops', {}), 'stops': ('stops', {}), 'minutes_per_stop': ('stops', {}),
+    'maintenance_pm_pct': ('stops', {'kind': ['Maintenance', 'Scheduled']}), 'operator_pct': ('stops', {'kind': 'Operator'}),
+    'bond_pct': _FAMILY('BOND'), 'warp_pct': _FAMILY('WARP'), 'misalignment_pct': _FAMILY('MISALIGNMENT'),
+    'moisture_pct': _FAMILY('MOISTURE'), 'other_pct': _FAMILY('OTHER'),
+}
+# The shift's seven tiles (web/app.js shiftTiles) by the field of the KPI row each shows (analysis._kpi_sql): the setups
+# hold speed (lineal over the shift's 480 minutes), trim, dry-end waste, the setup count and throughput; a stop kind's %
+# is its stops' minutes over 480. A corrupt day's tiles read the variant with the bad record left out, which only the
+# shift rows hold, so they declare none and the page opens the step's own rows (shift_kpis, corrupt=true).
+SHIFT_TILES = {'observed_shift_fpm': ('setups', {}), 'maintenance_pct': ('stops', {'kind': 'Maintenance'}),
+               'operator_pct': ('stops', {'kind': 'Operator'}), 'dry_end_pct': ('setups', {}), 'trim_pct': ('setups', {}),
+               'valid_setups': ('setups', {}), 'throughput_in': ('setups', {})}
+
+
+def _kpi_row(row, entry):
+    return KPI_RECORDS.get(row.get('metric'), ('shift_kpis', {}))
+
+
 def _flag(row, entry):
     return 'stops', {'day': row.get('production_day'), 'from': None, 'to': None, 'shift': row.get('shift'),
                      'kind': _stop_value('kind', row.get('kind'))}
@@ -840,8 +871,8 @@ SOURCES = {
     'get_day_kpis': ('shift_kpis', {'row': lambda r, e: ('shift_kpis', {}),
                                     'detail': lambda r, e: ('stops', {}) if r.get('count') == 'stops' else ('setup_orders', {})}),
     # period tools: the window and the shift
-    'get_period_kpis': ('shift_kpis', {'row': lambda r, e: ('shift_kpis', {})}),
-    'compare_periods': ('shift_kpis', {'row': lambda r, e: ('shift_kpis', {})}),
+    'get_period_kpis': ('shift_kpis', {'row': _kpi_row}),   # each tile its records (#95)
+    'compare_periods': ('shift_kpis', {'row': _kpi_row}),
     'get_downtime_pareto': ('stops', {'row': lambda r, e: ('stops', {_stop_group(e): _stop_value(_stop_group(e), r.get('category'))})}),
     'get_waste_breakdown': ('shift_kpis', {'row': lambda r, e: WASTE_LINES.get(r.get('category'), ('shift_kpis', {})),
                                            'detail': lambda r, e: ('rejects', {'family': r.get('reason'), 'reason': r.get('detail'),
@@ -858,6 +889,8 @@ SOURCES = {
     'get_trend': ('shift_kpis', {'row': lambda r, e: ('shift_kpis', {'from': r.get('week_start'), 'to': r.get('week_end'), 'day': None})}),
 }
 PARTS = {'row': 'rows', 'detail': 'details', 'flag': 'flags', 'weekday': 'weekday_profile'}
+# The shift summary's components (agent.py draws one chart of each), in its order: the tool whose rows each one's are.
+OVERVIEW_COMPONENTS = ('get_downtime_breakdown', 'get_wet_end_performance', 'get_quality_breakdown')
 SEMANTIC_TOOL = 'semantic_query'   # semantic.TOOL: its table is its measure's entity's (_semantic_source)
 # All-shift rollstock reads the paper runs themselves, one row per run (a shift's reads the setups it ran on each run).
 ALL_SHIFT_TABLE = {'get_rollstock': ('wet_ends', {'row': lambda r, e: ('wet_ends', {'quality_id': r.get('grade'), 'web_width_in': r.get('width_in')})})}
@@ -954,10 +987,10 @@ def _semantic_source(entry, production_day):
     filters = {f['dimension']: f['value'] for f in data.get('filters') or []}
     group_by = data.get('group_by') or []
 
-    def link(name, dims):
+    def link(name, dims, over=scope):
         measure = mdl.measures[name]
         try:
-            return _semantic_url(mdl, measure['entity'], {**filters, **dims}, measure, scope)
+            return _semantic_url(mdl, measure['entity'], {**filters, **dims}, measure, over)
         except (_Unlinkable, ValueError, TypeError, KeyError):
             return None, None, None
     table, whole, url = link(reads, {})
@@ -976,6 +1009,8 @@ def _semantic_source(entry, production_day):
     if isinstance(previous, dict) and previous.get('start') and previous.get('coverage') != 'unavailable':
         before = {**{k: v for k, v in whole.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
         out.setdefault('also', []).append({'label': 'previous window', 'table': table, 'filter': before, 'url': table_url(table, before)})
+        prior = {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
+        out['previous_rows'] = {'row': [link(reads, {d: r.get(d) for d in group_by}, prior)[2] for r in data.get('rows') or []]}   # #95
     return out
 
 
@@ -1022,6 +1057,21 @@ def source(entry, production_day, corrupt=False):
         links[part] = urls
     if links:
         out['rows'] = links
+    if entry['tool'] in ('get_shift_kpis', 'get_shift_overview') and not corrupt:   # each shift tile's records (#95)
+        out['tiles'] = {field: table_url(t, _merge(t, scope, extra, corrupt)) for field, (t, extra) in SHIFT_TILES.items()}
+    if entry['tool'] == 'get_shift_overview' and isinstance(entry['data'].get('components'), list):
+        # the summary's three charts are its components' rows: downtime by reason, wet-end runs, dry-end reject families
+        out['components'] = []
+        for component, tool in zip(entry['data']['components'], OVERVIEW_COMPONENTS):
+            fn = SOURCES[tool][1]['row']
+            urls = []
+            for row in component.get('rows') or []:
+                try:
+                    row_table, extra = fn(row, entry)
+                    urls.append(table_url(row_table, _merge(row_table, scope, extra, corrupt)))
+                except (ValueError, TypeError, AttributeError):
+                    urls.append(None)
+            out['components'].append(urls)
     also = []
     # A comparison also read the window it compares with: the same rows over the previous window (Codex on #151).
     previous = entry['data'].get('previous_window')
@@ -1029,6 +1079,20 @@ def source(entry, production_day, corrupt=False):
         before = _merge(table, {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')},
                                 **_span(previous['start'], previous['end'])}, {}, corrupt)
         also.append({'label': 'previous window', 'table': table, 'filter': before, 'url': table_url(table, before)})
+        # each row's own rows over that window (issue #95): the previous bar beside a row opens the records of its own
+        # figure. A speed variance's rows are differences of the two windows, read from one span that holds both; a row
+        # that names its own days (a trend week, a stops profile's day) has no previous window of its own.
+        row_fn = parts.get('row')
+        if row_fn and entry['tool'] != 'get_speed_variance' and isinstance(entry['data'].get('rows'), list):
+            prior = {**{k: v for k, v in scope.items() if k not in ('day', 'from', 'to')}, **_span(previous['start'], previous['end'])}
+            urls = []
+            for row in entry['data']['rows']:
+                try:
+                    row_table, extra = row_fn(row, entry)
+                    urls.append(None if {'day', 'from', 'to'} & set(extra) else table_url(row_table, _merge(row_table, prior, extra, corrupt)))
+                except (ValueError, TypeError, AttributeError):
+                    urls.append(None)
+            out['previous_rows'] = {'row': urls}
     # A speed against each grade's baseline also read the trailing year the baselines come from (its sustained speed,
     # targets.json) and, against the baseline, the usual grade mix of that year (#151 review).
     since, through = entry['data'].get('baseline_since'), entry['data'].get('baseline_through')
@@ -1045,18 +1109,108 @@ def source(entry, production_day, corrupt=False):
     return out
 
 
-def attach_sources(result, corrupt=False):
+def attach_sources(result, corrupt=False, store=None):
     """Every trace entry of an answer declares the table and filter it read (`source`), and every section that cites a
-    step gets the address of the rows behind its own figure (`receipts`, one per section, None for a section citing none)."""
+    step gets the address of the rows behind its own figure (`receipts`, one per section, None for a section citing none).
+    Every chart and table drawn from a step's rows gets one address per row (`receipts`, issue #95): the rows behind each
+    bar and each table row, so a figure on the card opens its own records. With the store, each step's source and each of
+    its `also` rows says how many rows its filter selects (`count`)."""
     day = result.get('production_day')
+    by_id = {}
     for entry in result.get('trace') or []:
         if isinstance(entry, dict):
             declared = source(entry, day, corrupt)
             if declared:
                 entry['source'] = declared
+            if entry.get('result_id'):
+                by_id[entry['result_id']] = entry
     if isinstance(result.get('sections'), list):
         result['receipts'] = receipts(result, corrupt)
+    for drawn in [*(result.get('charts') or []), *(result.get('tables') or [])]:
+        if isinstance(drawn, dict):
+            entry = by_id.get(drawn.get('source_result_id'))
+            urls = row_receipts(drawn, entry)
+            if urls is not None:
+                drawn['receipts'] = urls
+            before = previous_receipts(drawn, entry)
+            if before is not None:
+                drawn['previous_receipts'] = before
+    if store is not None:   # the query box's counts; a receipt's or a bar's page heads with its own (a waste card cites 70 rows)
+        for entry in by_id.values():
+            src = entry.get('source')
+            if src:
+                src['count'] = safe_count(store, src['url'])
+                for more in src.get('also') or []:
+                    more['count'] = safe_count(store, more['url'])
     return result
+
+
+def previous_receipts(drawn, entry):
+    """One address per row of a chart or a table over the window it was compared with (issue #95, `source.previous_rows`):
+    what the previous bar and a previous column of the row read. None for a row with no previous window of its own; no
+    fallback to the step's rows, so a previous bar never opens the current window."""
+    src = entry.get('source') if isinstance(entry, dict) else None
+    rows, urls = drawn.get('rows'), ((src or {}).get('previous_rows') or {}).get('row')
+    if not urls or not isinstance(rows, list) or len(urls) != len(rows) or entry.get('tool') == 'get_shift_overview':
+        return None
+    return list(urls)
+
+
+def row_receipts(drawn, entry):
+    """One address per row of a chart or a table (issue #95), aligned with its rows, or None when its step declares no
+    row of its own. Its rows are its step's rows in their order (agent.chart_for copies them, a table is the step's data);
+    the shift summary's charts are its components' rows, told apart by the column they are drawn on. A row the grammar
+    cannot filter opens the step's own rows, as its receipt does, unless the step says its rows are exact (a semantic
+    split): then it opens nothing."""
+    src = entry.get('source') if isinstance(entry, dict) else None
+    rows = drawn.get('rows')
+    if not src or not isinstance(rows, list) or not rows:
+        return None
+    if entry.get('tool') == 'get_shift_overview':
+        keys = [('category', 'down_minutes'), ('wet_end_id', 'actual_fpm'), ('reason', 'rejected_sqft')]
+        at = keys.index((drawn.get('x'), drawn.get('y'))) if (drawn.get('x'), drawn.get('y')) in keys else None
+        urls = (src.get('components') or [])[at] if at is not None and at < len(src.get('components') or []) else None
+    else:
+        urls = (src.get('rows') or {}).get('row')
+    if not urls or len(urls) != len(rows):
+        return None
+    return [u or (None if src.get('rows_exact') else src.get('url')) for u in urls]
+
+
+# The rows a /data address selects, counted (issue #95): one bounded count per address, under the store's own lock and
+# caps (RecordStore._fetch). The data never changes while a server runs, so a count is read once per store and address.
+# The server answers on several threads, so the cache is read and written under its own lock, and a count is returned from
+# the local it was read into, never from the cache another thread may have just cleared. The query itself runs outside it.
+_COUNTS = {}
+_COUNTS_LOCK = threading.Lock()
+COUNT_CACHE = 20_000
+
+
+def count(store, url):
+    key = (id(store), store.content_hash, url)
+    with _COUNTS_LOCK:
+        known = _COUNTS.get(key)
+    if known is not None:
+        return known
+    path, _, query = url.partition('?')
+    table = path.removeprefix('/data/')
+    filters, _ = parse_filters(table, query)
+    where, params = _where(table, filters)
+    n = store._fetch(f'SELECT count(*) AS n FROM {table}{where}', params, limit=1)[0]['n']
+    with _COUNTS_LOCK:
+        if len(_COUNTS) >= COUNT_CACHE:
+            _COUNTS.clear()
+        _COUNTS[key] = n
+    return n
+
+
+def safe_count(store, url):
+    """A count for the query box, or None: a count that fails (the store's time cap, a lock wait) never fails the answer
+    it decorates; the link still opens its rows, whose page counts them."""
+    try:
+        return count(store, url)
+    except Exception:   # noqa: BLE001 - any failure of a decoration leaves the answer as main gave it
+        return None
 
 
 # ---------------------------------------------------------------- receipts: the rows behind each section's own figure

@@ -327,6 +327,47 @@ def tile_sums(rows):
     return t
 
 
+def kpi_from_records(metric, table, rows, shift_rows):
+    """A period KPI tile recomputed from the records its link opens (issue #95): a count or a sum of them, a ratio of two of
+    their columns, or their numerator over the step's own shift rows (the scheduled minutes, the yield after trim and
+    shear). None when the records cannot give the figure, so a tile linked to the wrong table fails."""
+    total = lambda column: sum(r[column] or 0 for r in rows)
+    minutes = sum(r['scheduled_seconds'] for r in shift_rows) / 60
+    net = sum(r['gross_sqft'] - r['trim_sqft'] - r['shear_sqft'] for r in shift_rows)
+    if not rows and table in ('setups', 'shifts'):   # no setup or shift record: the tool has no figure
+        return None
+    if table == 'setups':
+        feet, gross, wet = total('lineal_ft'), total('gross_sqft'), len({r['wet_end_id'] for r in rows})
+        figures = {'volume_msf': lambda: gross / 1000, 'lineal_ft': lambda: feet, 'setups': lambda: len(rows), 'paper_changes': lambda: wet,
+                   'msf_per_day': lambda: gross / 1000 / len({r['production_date'] for r in rows}),
+                   'speed_run_fpm': lambda: feet / (sum(r['seconds'] - r['stop_seconds'] for r in rows) / 60),
+                   'trim_pct': lambda: total('trim_sqft') / gross * 100, 'shear_pct': lambda: total('shear_sqft') / gross * 100,
+                   'dry_end_pct': lambda: total('reject_sqft') / (gross - total('trim_sqft') - total('shear_sqft')) * 100,
+                   'lineal_per_setup': lambda: feet / len(rows), 'lineal_per_paper_change': lambda: feet / wet}
+    elif table == 'stops':
+        down = total('seconds') / 60
+        figures = {'stops': lambda: len(rows), 'downtime_minutes': lambda: down, 'minutes_per_stop': lambda: down / len(rows),
+                   **{m: (lambda: down / minutes * 100) for m in ('downtime_pct', 'maintenance_pm_pct', 'operator_pct')}}
+    elif table == 'shifts':
+        figures = {'speed_all_fpm': lambda: total('lineal_ft') / total('scheduled_minutes'),
+                   'bale_pct': lambda: total('bale_sqft') / total('gross_sqft') * 100, 'bale_msf': lambda: total('bale_sqft') / 1000}
+    elif table == 'rejects':
+        figures = {f'{family}_pct': (lambda: total('sqft') / net * 100) for family in ('bond', 'warp', 'misalignment', 'moisture', 'other')}
+    else:
+        figures = {}
+    if metric not in figures:
+        return None
+    try:   # no stops of a kind: its percent is 0, minutes per stop has none
+        return figures[metric]()
+    except ZeroDivisionError:
+        return None
+
+
+# The places record_store._kpis rounds a tile to when it is not a percent (4) or a count (exact).
+KPI_PLACES = {'volume_msf': 1, 'lineal_ft': 1, 'msf_per_day': 1, 'speed_run_fpm': 1, 'speed_all_fpm': 1, 'downtime_minutes': 1,
+              'minutes_per_stop': 2, 'bale_msf': 1, 'lineal_per_setup': 1, 'lineal_per_paper_change': 1}
+
+
 LINES = ('trim_sqft', 'shear_sqft', 'reject_sqft', 'changeover_sqft', 'admin_sqft', 'cutoff_waste_sqft', 'stacker_waste_sqft')
 
 
@@ -769,8 +810,13 @@ class Figures:
             return stop_minutes(rows) / (sum(r['scheduled_seconds'] for r in self.whole(entry)) / 60) * 100, False
         if tool in ('get_period_kpis', 'compare_periods') and text.endswith(' order changes'):
             return len(rows), True   # the setups an order change started (change code O)
-        if tool in ('get_period_kpis', 'compare_periods'):
+        if tool in ('get_period_kpis', 'compare_periods') and receipt['table'] == 'shift_kpis':
             return RecordStore._kpis(tile_sums(rows))[row['metric']], False
+        if tool in ('get_period_kpis', 'compare_periods'):   # a tile's own records (#95), over the step's shift rows
+            # the tool rounds a sum to one place (record_store._kpis) and a quantity answer may print two: "**37.80 min**"
+            # is 37.75 minutes of stops (found by #95's records check; answer text is out of its lane, see its PR)
+            places = KPI_PLACES.get(row['metric'])
+            return kpi_from_records(row['metric'], receipt['table'], rows, self.whole(entry)), places if places is not None and decimals > places else False
         if tool == 'get_trend':
             return RecordStore._kpis(tile_sums(rows))[data['metric']], False
         if tool == 'get_grade_totals':
@@ -1419,7 +1465,7 @@ def test_the_ui_data_fixtures_are_the_servers_answers(store):
     # the shift summary (a receipt per section that is not its step's) and a lens's levers (re-ranked at a visitor's rates)
     app = Workbench(store=store)
     try:
-        for name in ('summary', 'money_supervisor'):
+        for name in ('summary', 'money_supervisor', 'why_slow', 'kpis_week'):
             saved = json.loads((FIXTURES / f'{name}.json').read_text())
             fresh = json.loads(json.dumps(app.answer_url(saved['url'])[0]))
             refresh = (f"INVESTIGATOR_AS_OF=2026-09-30 python3 -c \"import json;from investigator.server import Workbench;"
@@ -1427,6 +1473,8 @@ def test_the_ui_data_fixtures_are_the_servers_answers(store):
                        f"json.dump(r,open('tests/ui_fixtures/{name}.json','w'),separators=(',',':'),sort_keys=True)\"")
             assert (saved['sections'], saved['receipts']) == (fresh['sections'], fresh['receipts']), f'refresh with: {refresh}'
             assert [e.get('source') for e in saved['trace']] == [e.get('source') for e in fresh['trace']], f'refresh with: {refresh}'
+            for part in ('charts', 'tables'):   # each bar's and each table row's rows (#95)
+                assert [d.get('receipts') for d in saved[part]] == [d.get('receipts') for d in fresh[part]], f'refresh with: {refresh}'
     finally:
         app.close()
 
@@ -1444,6 +1492,285 @@ def test_the_docs_renderer_anchors_a_column_table_and_nothing_else():
     assert '<tr id="col-shifts-crew">' in page and '<tr id="col-shifts-lane">' in page
     plain = docsite.Renderer().render('| Model | Cost |\n| --- | --- |\n| `gpt-small` | $1 |\n')
     assert ' id=' not in plain
+
+
+# ------------------------------------------------------------------ source records (issue #95): every figure opens its rows
+
+SOURCE_RECORDS = {   # the acceptance answers of #95's scope comment, 14 Sep 2026, and the KPI shapes beside them
+    'setups': '/corr/1/day/2026-09-14/shift/2?measure=quantity&metric=setups',
+    'kpis_week': '/corr/1/week/2026-09-14?measure=kpis',
+    'why_slow': '/corr/1/day/2026-09-14/shift/2?measure=overview',
+    'pareto': '/corr/1/month/2026-09-14?measure=pareto',
+    'speedvar': '/corr/1/week/2026-09-14/shift/2?measure=speedvar&against=previous',
+    'grade': '/corr/1/month/2026-09-14?measure=grade',
+    'kpis_month_shift': '/corr/1/month/2026-09-14/shift/2?measure=kpis',
+    'kpis_day': '/corr/1/day/2026-09-14?measure=kpis',
+    'compare_months': '/corr/1/day/2026-09-14?measure=kpis&window=2026-09&compare=2026-08',
+    'summary': '/corr/1/day/2026-09-14/shift/2?measure=summary',
+    'quality': '/corr/1/day/2026-09-14/shift/2?measure=quality',
+    'top_reasons': '/corr/1/week/2026-09-14?measure=semantic&m=downtime_minutes&by=reason&rank=most&top=5',
+}
+
+
+@pytest.fixture(scope='module')
+def source_answers(store):
+    app = Workbench(store=store)
+    try:
+        yield {name: app.answer_url(url)[0] for name, url in SOURCE_RECORDS.items()}
+    finally:
+        app.close()
+
+
+def _near(want, got, places=None):
+    """`got` as the tool rounded it: within half a unit of its last decimal (one unit for a figure the tool rounds from
+    rounded parts), exact for a count."""
+    if want is None or got is None:
+        return want is None and got is None
+    if isinstance(got, int):
+        return want == got
+    if places is None:
+        text = repr(float(got))
+        places = len(text.split('.')[1]) if '.' in text and 'e' not in text else 6
+    return abs(want - got) <= 10 ** -min(places, 6) + 1e-9 * abs(got)
+
+
+def test_each_query_step_says_how_many_rows_it_read(store, source_answers):
+    """Issue #95: every step's source, and each of its `also` rows, carries `count`, the rows its filter selects; the
+    count is the rows the link opens, so the query box can say "stops · 12 rows"."""
+    seen = 0
+    for name, result in source_answers.items():
+        for entry in result['trace']:
+            src = entry.get('source')
+            if not src:
+                continue
+            for declared in [src, *src.get('also', [])]:
+                assert declared.get('count') == len(dp.resolve(store, declared['url'], limit=500_000)), (name, entry['tool'], declared['url'])
+                seen += 1
+    why_slow = source_answers['why_slow']
+    assert [e['source']['count'] for e in why_slow['trace'] if e.get('source')] == [1, 12, 33, 12]
+    assert seen >= 25
+
+
+def test_a_kpi_tile_opens_the_records_its_figure_counts(store, source_answers):
+    """Issue #95: a period KPI tile, its bar in the KPI chart, its table row and the headline that cites it open the records
+    behind the one figure: the setups a count of setups counts, the stops a stop count counts, the setups whose gross the
+    MSF sums, a stop kind's stops for its percent. Each figure is recomputed here from those rows (over the step's own
+    shift rows for a percent of the scheduled minutes or of the yield). Only the unexplained remainder, every waste line at
+    once, keeps the shift rows."""
+    checked = 0
+    for name in ('setups', 'kpis_week', 'kpis_month_shift', 'kpis_day', 'compare_months'):
+        result = source_answers[name]
+        entry = next(e for e in result['trace'] if e['tool'] in ('get_period_kpis', 'compare_periods'))
+        shift_rows = dp.resolve(store, entry['source']['url'], limit=500_000)
+        assert shift_rows and {r['corrupt'] for r in shift_rows} == {False}
+        urls = entry['source']['rows']['row']
+        drawn = [d for d in [*result['charts'], *result['tables']] if d.get('source_result_id') == entry['result_id']]
+        assert drawn and all(d.get('receipts') == urls for d in drawn), name   # the tile's bar and table row open the same rows
+        for row, url in zip(entry['data']['rows'], urls):
+            table = url.split('?')[0].removeprefix('/data/')
+            if row['metric'] == 'unexplained_pct':
+                assert table == 'shift_kpis', url
+                continue
+            assert table != 'shift_kpis', f'{name}: the {row["metric"]} tile opens the shift rollup {url}, not its records'
+            want = kpi_from_records(row['metric'], table, dp.resolve(store, url, limit=500_000), shift_rows)
+            assert _near(want, row['current']), (name, row['metric'], url, want, row['current'])
+            checked += 1
+    assert checked >= 100
+    # "How many setups on shift 2?": the headline and the Setups tile open the 33 setups it counts
+    setups = source_answers['setups']
+    assert setups['sections'][0].startswith('**33 setups**')
+    assert setups['receipts'][0]['url'] == '/data/setups?day=2026-09-14&shift=2'
+    assert len(dp.resolve(store, setups['receipts'][0]['url'])) == 33
+    week = next(e for e in source_answers['kpis_week']['trace'] if e['tool'] == 'get_period_kpis')
+    stops = next(i for i, r in enumerate(week['data']['rows']) if r['metric'] == 'stops')
+    assert week['source']['rows']['row'][stops] == '/data/stops?from=2026-09-14&to=2026-09-18'
+
+
+def test_the_shift_tiles_open_their_records(store, source_answers):
+    """Issue #95: the seven tiles of a shift (web/app.js shiftTiles) open the records behind each: the setups for speed,
+    trim, dry-end waste, the setup count and throughput, a stop kind's stops for its percent of the shift's 480 minutes.
+    A corrupt day's tiles read the variant with the bad record left out, which only the shift rows hold: none declared."""
+    for name in ('why_slow', 'summary'):
+        entry = next(e for e in source_answers[name]['trace'] if e['tool'] in ('get_shift_kpis', 'get_shift_overview'))
+        row, tiles = entry['data']['rows'][0], entry['source']['tiles']
+        opened = {field: dp.resolve(store, url) for field, url in tiles.items()}
+        setups, feet = opened['valid_setups'], sum(r['lineal_ft'] for r in opened['valid_setups'])
+        gross, trim, shear = (sum(r[c] for r in setups) for c in ('gross_sqft', 'trim_sqft', 'shear_sqft'))
+        want = {'observed_shift_fpm': sum(r['lineal_ft'] for r in opened['observed_shift_fpm']) / 480,
+                'maintenance_pct': sum(r['seconds'] for r in opened['maintenance_pct']) / 60 / 480 * 100,
+                'operator_pct': sum(r['seconds'] for r in opened['operator_pct']) / 60 / 480 * 100,
+                'dry_end_pct': sum(r['reject_sqft'] for r in opened['dry_end_pct']) / (gross - trim - shear) * 100,
+                'trim_pct': sum(r['trim_sqft'] for r in opened['trim_pct']) / gross * 100,
+                'valid_setups': len(setups), 'throughput_in': gross / feet * 12}
+        assert set(tiles) == set(want)
+        for field, value in want.items():
+            assert abs(value - row[field]) < 1e-6 * max(1, abs(row[field])), (name, field, value, row[field])
+        assert {r['kind'] for r in opened['maintenance_pct']} <= {'Maintenance'} and {r['kind'] for r in opened['operator_pct']} == {'Operator'}
+    app = Workbench(store=store)
+    try:
+        corrupt, _ = app.answer_url('/corr/1/day/2026-09-14/shift/2?measure=overview&corrupt=1')
+    finally:
+        app.close()
+    assert 'tiles' not in next(e for e in corrupt['trace'] if e['tool'] == 'get_shift_kpis')['source']
+
+
+def bar_figure(y, rows):
+    """A bar's value recomputed from the rows its link opens, by the column the chart draws."""
+    if y in ('down_minutes', 'minutes', 'downtime_minutes'):
+        return sum(r['seconds'] for r in rows) / 60
+    if y == 'stops':
+        return len(rows)
+    if y == 'actual_fpm':   # a wet-end run's speed: its setups' feet over their elapsed minutes, stops included
+        return sum(r['lineal_ft'] for r in rows) / (sum(r['seconds'] for r in rows) / 60)
+    if y == 'rejected_sqft':
+        return sum(r['sqft'] for r in rows)
+    if y == 'volume_msf':
+        return sum(r['gross_sqft'] for r in rows) / 1000
+    raise AssertionError(f'no check for a bar of {y}')
+
+
+def test_every_bar_and_table_row_opens_the_rows_of_its_figure(store, source_answers):
+    """Issue #95 (with #21): every chart and table drawn from a step's rows carries one address per row (`receipts`), and
+    the rows each opens recompute that bar's or row's figure: a reason's stops' seconds / 60 are its minutes, a wet-end
+    run's setups its speed, a reject family's lines its square feet, a grade's setups its MSF. A speed-variance bucket's
+    bar opens the rows its finding's receipt opens, whose figure the golden sweep's checker recomputes (run here too)."""
+    figures, bars = Figures(store), 0
+    for name, result in source_answers.items():
+        by_id = {e['result_id']: e for e in result['trace']}
+        for drawn in [*result['charts'], *result['tables']]:
+            entry = by_id[drawn['source_result_id']]
+            if entry['tool'] == 'get_shift_notes':
+                assert 'receipts' not in drawn   # a note is a stop's comment: no figure, no row of its own
+                continue
+            urls = drawn['receipts']
+            assert len(urls) == len(drawn['rows']) and all(u and u.startswith('/data/') for u in urls), (name, entry['tool'])
+            if entry['tool'] in ('get_period_kpis', 'compare_periods'):
+                continue   # the tiles' own test
+            if entry['tool'] == 'get_speed_variance':   # a bucket's bar: its signed ft/min from its own rows, both weeks
+                step = result['trace'].index(entry) + 1
+                for i, (row, url) in enumerate(zip(drawn['rows'], urls)):
+                    want = figures.speedvar(entry, 'row', i, figures.rows(url), url)
+                    assert abs(want - row['gap_fpm']) <= 0.011, (name, row['bucket'], url, want, row['gap_fpm'])
+                    cited = [j for j, s in enumerate(result['sections']) if s.endswith(f'(query {step} · row {i})')]
+                    assert all(result['receipts'][j]['url'] == url for j in cited), (name, i, url)   # its finding's own link
+                    bars += 1
+                continue
+            y = drawn.get('y') or {'get_grade_totals': 'volume_msf', 'get_downtime_pareto': 'minutes', 'semantic_query': 'value'}.get(entry['tool'])
+            kind = entry['data']['measure'] if entry['tool'] == 'semantic_query' else y   # a semantic row's value is its measure
+            for row, url in zip(drawn['rows'], urls):
+                want = bar_figure(kind, dp.resolve(store, url, limit=500_000))
+                assert _near(want, row[y]), (name, entry['tool'], y, url, want, row[y])
+                bars += 1
+    assert bars >= 80
+    slow = source_answers['why_slow']
+    downtime = next(c for c in slow['charts'] if c['y'] == 'down_minutes')
+    other = downtime['rows'].index(next(r for r in downtime['rows'] if r['category'] == 'Other'))
+    assert downtime['receipts'][other] == '/data/stops?day=2026-09-14&shift=2&reason=Other'
+    speed = next(c for c in slow['charts'] if c['y'] == 'actual_fpm')
+    run = next(i for i, r in enumerate(speed['rows']) if r['wet_end_id'] == 'WE20260914014')
+    assert speed['receipts'][run] == '/data/setups?day=2026-09-14&shift=2&wet_end_id=WE20260914014'
+    grade = source_answers['grade']['tables'][0]
+    bc = next(i for i, r in enumerate(grade['rows']) if r['grade'] == '275-BC')
+    assert grade['receipts'][bc] == '/data/setups?from=2026-09-01&to=2026-09-30&quality_id=275-BC'
+
+
+PREVIOUS_BARS = {   # the cards of the #200 review whose previous bar opened the current window's rows
+    'setups': '/corr/1/day/2026-09-14/shift/2?measure=quantity&metric=setups',
+    'kpis_week': '/corr/1/week/2026-09-14?measure=kpis',
+    'pareto': '/corr/1/month/2026-09-14?measure=pareto',
+    'grade': '/corr/1/month/2026-09-14?measure=grade',
+    'waste': '/corr/1/month/2026-09-14?measure=waste',
+}
+
+
+def test_a_previous_bar_opens_its_own_windows_rows(store):
+    """Issue #95, the #200 review (Codex on app.js:525): a bar drawn for the window a row is compared with opens that
+    window's records, and they recompute the previous figure the bar draws: the setups card's 49 setups of 11 Sep shift 2,
+    the week's previous 37,180.4 MSF, August's 105.88 min of knife / slitter jams, 275-BC's previous MSF, the waste
+    subchart's previous side trim and shear. A table row showing those columns opens the same rows."""
+    app, checked = Workbench(store=store), 0
+    try:
+        answers = {name: app.answer_url(url)[0] for name, url in PREVIOUS_BARS.items()}
+    finally:
+        app.close()
+    for name, result in answers.items():
+        chart = next(c for c in result['charts'] if c.get('y2'))
+        entry = next(e for e in result['trace'] if e.get('result_id') == chart['source_result_id'])
+        before, now = chart['previous_receipts'], chart['receipts']
+        assert len(before) == len(chart['rows']) and all(b != n for b, n in zip(before, now)), name   # never the current window
+        prior = dp.resolve(store, next(a['url'] for a in entry['source']['also'] if a['label'] == 'previous window'), limit=500_000)
+        for table in result['tables']:
+            if table['source_result_id'] == entry['result_id']:
+                assert table['previous_receipts'] == before, name
+        for row, url in zip(chart['rows'], before):
+            rows, table = dp.resolve(store, url, limit=500_000), url.split('?')[0].removeprefix('/data/')
+            if entry['tool'] == 'get_period_kpis':
+                if row['metric'] == 'unexplained_pct':
+                    continue
+                want = kpi_from_records(row['metric'], table, rows, prior)
+            elif entry['tool'] == 'get_downtime_pareto':
+                want = bar_figure('minutes', rows)
+            elif entry['tool'] == 'get_grade_totals':
+                want = bar_figure('volume_msf', rows)
+            elif row['category'] in ('trim', 'shear'):   # a waste line's previous % of gross, from the setups of that window
+                want = sum(r[f'{row["category"]}_sqft'] for r in rows) / sum(r['gross_sqft'] for r in rows) * 100
+            else:
+                continue
+            assert _near(want, row[chart['y2']]), (name, row.get('metric') or row.get(chart['x']), url, want, row[chart['y2']])
+            checked += 1
+    assert checked >= 60
+    setups = answers['setups']['charts'][0]
+    i = next(i for i, r in enumerate(setups['rows']) if r['metric'] == 'setups')
+    assert setups['rows'][i]['previous'] == 49 and setups['previous_receipts'][i] == '/data/setups?day=2026-09-11&shift=2'
+    assert len(dp.resolve(store, setups['previous_receipts'][i])) == 49
+    pareto = answers['pareto']['charts'][0]
+    knife = next(i for i, r in enumerate(pareto['rows']) if r['category'] == 'Knife / slitter jam')
+    assert pareto['previous_receipts'][knife] == '/data/stops?from=2026-08-01&to=2026-08-31&reason=Knife%20%2F%20slitter%20jam'
+    assert round(bar_figure('minutes', dp.resolve(store, pareto['previous_receipts'][knife])), 2) == pareto['rows'][knife]['previous_minutes'] == 105.88
+
+
+def test_a_failed_count_leaves_the_answer_whole(store, monkeypatch):
+    """The #200 review: a count is a decoration of the query box. One that fails (the store's time cap, a lock wait) gives
+    `count: None` and the answer main gave; the link still opens its rows."""
+    app = Workbench(store=store)
+    try:
+        whole, _ = app.answer_url(SOURCE_RECORDS['why_slow'])
+
+        def broken(*_):
+            raise ValueError('Query exceeded two-second limit')
+        monkeypatch.setattr(dp, 'count', broken)
+        result, _ = app.answer_url(SOURCE_RECORDS['why_slow'])
+    finally:
+        app.close()
+    assert result['sections'] == whole['sections'] and result['receipts'] == whole['receipts']
+    declared = [d for e in result['trace'] if e.get('source') for d in [e['source'], *e['source'].get('also', [])]]
+    assert declared and all(d['count'] is None and d['url'].startswith('/data/') for d in declared)
+
+
+def test_the_count_cache_is_safe_across_threads(store, monkeypatch):
+    """The #200 review: the server counts on several threads; a cache cleared by one never makes another's count fail."""
+    import threading
+    urls = [dp.table_url('stops', {'day': f'2026-09-{d:02d}', 'shift': s}) for d in (14, 15, 16, 17, 18) for s in (1, 2, 3)]
+    want = {u: len(dp.resolve(store, u)) for u in urls}
+    monkeypatch.setattr(dp, 'COUNT_CACHE', 3)   # clear often
+    dp._COUNTS.clear()
+    errors, wrong = [], []
+
+    def work(offset):
+        for k in range(60):
+            url = urls[(offset + k) % len(urls)]
+            try:
+                if dp.count(store, url) != want[url]:
+                    wrong.append(url)
+            except Exception as exc:   # noqa: BLE001 - the test counts every kind
+                errors.append(repr(exc))
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    dp._COUNTS.clear()
+    assert not errors and not wrong, (errors[:3], wrong[:3])
 
 
 if __name__ == '__main__' and sys.argv[1:2] == ['golden-receipts']:   # the golden sweep's own process (its test, above)

@@ -1411,7 +1411,7 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  assert.match(ledger,/Rates: paper \$55\/MSF \(post\), machine time \$1,200\/hr \(post\), contribution margin not set \(assumption: owner to set\)/);
  assert.match(ledger,/they are not a real plant's figures/);
  // tiles: every tile that measures a loss shows its dollars, never a year (issue #164); in dollars its value is the dollars
- const tiles=els.metrics.children.map(t=>[t.children[0].textContent,textOf(t.children[1]),t.children[3]?t.children[3].textContent:null]);
+ const tiles=els.metrics.children.map(t=>[t.children[0].textContent,textOf(t.children[1]),(t.children.find(c=>c.className==='usd')||{textContent:null}).textContent]);   // its money line, wherever the tile's rows link sits (#95)
  assert.deepEqual(tiles.map(t=>t[0]),['Speed','Maintenance','Operator','Dry-end waste','Trim','Setups','Throughput']);
  assert.deepEqual(tiles.slice(0,5).map(t=>t[1]),['$199','$173','$207','$1,755','$4,521']);   // the speed tile is the speed lever (the grade baseline); the trim tile all of side trim, as what trim costs prices it
  assert.equal(tiles[0][2],'under the grade baseline this shift · 657.6 ft/min');assert.equal(tiles[4][2],'all recorded this shift · 3.05 %');assert.equal(tiles[5][2],null);assert.equal(tiles[6][2],null);   // a count and a width are not losses
@@ -1956,10 +1956,49 @@ issue63.then(async()=>{   // after #63: both drive the same stub elements
  // and the query box: each step's foot links to the rows it read
  vm.runInContext('renderQueries(__rec.result)',ctx);
  const foot=els.queries.children.find(e=>e.id==='query-1').children.find(e=>e.className==='query-foot');
- assert.deepEqual(foot.children.filter(e=>/rows-step/.test(e.className)).map(a=>[a.textContent,a.href]),[['Rows: stops ↗','/data/stops?day=2026-09-14&shift=2']]);
+ assert.deepEqual(foot.children.filter(e=>/rows-step/.test(e.className)).map(a=>[a.textContent,a.href]),[['Rows: stops · 12 rows ↗','/data/stops?day=2026-09-14&shift=2']]);   // and how many (#95)
  const notesFoot=els.queries.children.find(e=>e.id==='query-3').children.find(e=>e.className==='query-foot');   // the notes also read the shift record
- assert.deepEqual(notesFoot.children.filter(e=>/rows-step/.test(e.className)).map(a=>[a.textContent,a.href]),[['Rows: stops ↗','/data/stops?day=2026-09-14&shift=2'],['Also: shifts ↗','/data/shifts?day=2026-09-14&shift=2']]);
+ assert.deepEqual(notesFoot.children.filter(e=>/rows-step/.test(e.className)).map(a=>[a.textContent,a.href]),[['Rows: stops · 12 rows ↗','/data/stops?day=2026-09-14&shift=2'],['Also: shifts · 1 row ↗','/data/shifts?day=2026-09-14&shift=2']]);
+ const speedFoot=els.queries.children.find(e=>e.id==='query-2').children.find(e=>e.className==='query-foot');   // the trailing year a baseline comes from
+ assert.deepEqual(speedFoot.children.filter(e=>/rows-step/.test(e.className)).map(a=>a.textContent),['Rows: setups · 33 rows ↗','Also: setups · 32,432 rows ↗']);
+ // issue #95: a tile, a bar and a table row open the rows behind their own figure. The why-slow card: each shift tile its
+ // records (the Maintenance tile the shift's Maintenance stops), each downtime bar its reason's stops, each speed bar its
+ // run's setups; the server's addresses, in the server's row order whatever order a chart draws its rows in
+ vm.runInContext('showResult(__rec.result)',ctx);
+ const tileLinks=els.metrics.children.map(t=>[t.children[0].textContent,(t.children.find(c=>c.className==='rows-link')||{}).href]);
+ const kpiSrc=whySlow.trace[0].source;
+ assert.deepEqual(tileLinks,[['Speed',kpiSrc.tiles.observed_shift_fpm],['Maintenance','/data/stops?day=2026-09-14&shift=2&kind=Maintenance'],['Operator','/data/stops?day=2026-09-14&shift=2&kind=Operator'],
+  ['Dry-end waste','/data/setups?day=2026-09-14&shift=2'],['Trim','/data/setups?day=2026-09-14&shift=2'],['Setups','/data/setups?day=2026-09-14&shift=2'],['Throughput','/data/setups?day=2026-09-14&shift=2']]);
+ const barsOf=title=>{ const card=els.charts.children.find(c=>title.test(textOf(c.children[0]))); return walk(card).filter(e=>e.tag==='a'&&e.class==='bar-link').map(a=>[a['aria-label'].split(':')[0],a.href,a.target]); };
+ const downChart=whySlow.charts.find(c=>c.y==='down_minutes'), speedChart=whySlow.charts.find(c=>c.y==='actual_fpm');
+ assert.deepEqual(barsOf(/Recorded downtime/),downChart.rows.map((r,i)=>[r.category,downChart.receipts[i],'_blank']));
+ assert.ok(barsOf(/Recorded downtime/).some(([reason,href])=>reason==='Other'&&href==='/data/stops?day=2026-09-14&shift=2&reason=Other'));
+ const speedBars=barsOf(/Wet-end speed/), byRun=Object.fromEntries(speedChart.rows.map((r,i)=>[r.wet_end_id,speedChart.receipts[i]]));
+ assert.equal(speedBars.length,10);assert.ok(speedBars.every(([run,href])=>href===byRun[run]),'each speed bar opens its own run: the best and worst five of 14, re-sorted');
+ assert.ok(speedBars.some(([run,href])=>run==='WE20260914014'&&href===byRun[run]));
+ assert.equal(byRun.WE20260914014,'/data/setups?day=2026-09-14&shift=2&wet_end_id=WE20260914014');
+ // the notes table has no figure per row: no rows cell; a table of a tool's rows links each row (the week's KPI table)
+ assert.ok(!walk(els.tables).some(e=>e.className==='rows-cell'));
+ const kpisWeek=JSON.parse(fs.readFileSync('tests/ui_fixtures/kpis_week.json','utf8')), weekSrc=kpisWeek.trace[0].source;
+ vm.runInContext('showResult(__week)',Object.assign(ctx,{__week:kpisWeek}));
+ const weekTiles=Object.fromEntries(walk(els.kpis).filter(e=>/\btile\b/.test(e.className||'')).map(t=>[t.children[0].textContent,walk(t).find(c=>c.className==='rows-link').href]));
+ assert.equal(weekTiles.Stops,'/data/stops?from=2026-09-14&to=2026-09-18');assert.equal(weekTiles.Volume,'/data/setups?from=2026-09-14&to=2026-09-18');
+ assert.deepEqual(kpisWeek.trace[0].data.rows.map(r=>weekTiles[r.label]),weekSrc.rows.row,'every tile its own row\'s records');
+ const weekRows=walk(els.tables).filter(e=>e.tag==='tr').slice(1).map(tr=>(walk(tr).find(c=>c.className==='rows-link')||{}).href);
+ assert.deepEqual(weekRows,weekSrc.rows.row,'every table row its own');
+ assert.deepEqual(walk(els.charts).filter(e=>e.tag==='a'&&e.class==='bar-link').map(a=>a.href),kpisWeek.charts[0].receipts,'every bar its own');
+ // a previous bar opens the previous window's rows, never the current window's (the #200 review, Codex on app.js:525):
+ // the week's Volume bar opens this week's setups, its previous bar the week before's; the table row's previous columns too
+ const prevBars=walk(els.charts).filter(e=>e.tag==='a'&&e.class==='bar-link previous').map(a=>[a['aria-label'].split(':')[0],a.href]);
+ assert.deepEqual(prevBars.map(([,href])=>href),kpisWeek.charts[0].previous_receipts.filter((u,i)=>u&&kpisWeek.charts[0].rows[i].previous!==null));
+ const volume=kpisWeek.trace[0].data.rows.findIndex(r=>r.metric==='volume_msf');
+ assert.deepEqual(prevBars.find(([label])=>label==='Volume'),['Volume','/data/setups?from=2026-09-07&to=2026-09-11']);
+ assert.notEqual(kpisWeek.charts[0].previous_receipts[volume],kpisWeek.charts[0].receipts[volume]);
+ const weekPrev=walk(els.tables).filter(e=>e.tag==='tr').slice(1).map(tr=>(walk(tr).find(c=>c.className==='rows-link previous')||{}).href);
+ assert.deepEqual(weekPrev,kpisWeek.tables[0].previous_receipts,'every table row its previous window\'s rows too');
+ assert.equal(textOf(walk(els.queries).find(e=>/rows-step/.test(e.className||''))),'Rows: shift_kpis · 15 rows ↗');
  console.log('UI issue-142 checks passed: /data lists the tables, a table page shows its schema with contract links, then its rows newest first with filters from the address (a day replaces a span, a repeated filter is any of its values), and its query; a list of shifts stays one parameter; a receipt links to the rows behind its own figure, the server receipt per section when it lines up, and a repriced lever line to the rows of its own lever.');
+ console.log('UI issue-95 checks passed: the query box says how many rows each step read; each shift tile, period KPI tile, chart bar and table row opens the rows behind its own figure, in the server\'s row order whatever order the chart draws; a previous bar and a row\'s previous columns open the previous window\'s rows.');
 })().catch(error=>{console.error(error);process.exit(1);});
 
 // ---- issue #137: a fresh page lands on the server's landing (the store's last production day, shift 1, Window Day; the
